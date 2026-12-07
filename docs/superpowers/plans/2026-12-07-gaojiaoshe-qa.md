@@ -1068,6 +1068,7 @@ class MemStorage {
   clear = () => this.m.clear()
 }
 ;(globalThis as Record<string, unknown>).localStorage = new MemStorage()
+;(globalThis as Record<string, unknown>).sessionStorage = new MemStorage() // node 环境可选链护不住未声明标识符，需 shim
 
 import { useChatStore, type DocCitationFixture } from './chat'
 
@@ -1107,7 +1108,7 @@ describe('useChatStore', () => {
     const m = s.startAssistantMessage()
     expect(m.status).toBe('streaming')
     expect(s.streaming).toBe(true)
-    expect(s.activeSession?.messages.at(-1)?.role).toBe('assistant')
+    expect(s.activeSession?.messages[s.activeSession.messages.length - 1]?.role).toBe('assistant') // .at() 需 ES2022 lib，此处用下标
   })
 
   it('onSseMessage 处理 progress / text_citations / doc_citations / statistics / sessionId', () => {
@@ -1305,9 +1306,15 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  function touch() {
-    const s = activeSession.value
+  function touch(m?: ChatMessage) {
+    // 传了 m 但找不到所属会话（流式中被删除）→ 直接 no-op，不误打 active 会话
+    const s = m ? findSessionOf(m) : activeSession.value
     if (s) s.updatedAt = Date.now()
+  }
+
+  /** 从消息反查所属会话（流式期间 active 可能已被用户切换/删除） */
+  function findSessionOf(m: ChatMessage): ChatSession | undefined {
+    return sessions.value.find(s => s.messages.some(x => x.id === m.id))
   }
 
   function appendUserMessage(content: string): ChatMessage {
@@ -1315,9 +1322,9 @@ export const useChatStore = defineStore('chat', () => {
     if (sess.messages.length === 0) sess.title = content.slice(0, MAX_TITLE_LEN)
     const m: ChatMessage = { id: uuid(), role: 'user', content, stages: [], citations: [], status: 'done' }
     sess.messages.push(m)
-    touch()
+    touch(sess)
     persist()
-    return m
+    return sess.messages[sess.messages.length - 1] // 经 reactive proxy 读回，保证后续变异可触发 UI
   }
 
   function startAssistantMessage(): ChatMessage {
@@ -1325,13 +1332,14 @@ export const useChatStore = defineStore('chat', () => {
     const m: ChatMessage = { id: uuid(), role: 'assistant', content: '', stages: [], citations: [], status: 'streaming' }
     sess.messages.push(m)
     streaming.value = true
-    touch()
-    return m
+    touch(sess)
+    return sess.messages[sess.messages.length - 1] // 经 reactive proxy 读回
   }
 
   /** SSE 单条消息 → 更新 assistant 占位消息（按文档 §4.6 时序） */
   function onSseMessage(m: ChatMessage, raw: SseMessage) {
-    const sess = activeSession.value
+    // 从 m 反查所属会话；会话已被删除时不回退 activeSession，避免 sessionId 串台
+    const sess = findSessionOf(m)
     if (sess && raw.id && !sess.serverSessionId) sess.serverSessionId = raw.id
     const msg = raw.message
     if (!msg) return
@@ -1369,7 +1377,7 @@ export const useChatStore = defineStore('chat', () => {
     if (m.status === 'streaming') m.status = 'done'
     streaming.value = false
     abortController = null
-    touch()
+    touch(sessionOf(m))
     persist()
   }
 
@@ -1383,7 +1391,7 @@ export const useChatStore = defineStore('chat', () => {
     } else m.error = '网络异常，请检查连接后重试'
     streaming.value = false
     abortController = null
-    touch()
+    touch(sessionOf(m))
     persist()
   }
 

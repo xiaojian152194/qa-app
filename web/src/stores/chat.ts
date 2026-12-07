@@ -96,8 +96,14 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  function touch() {
-    const s = activeSession.value
+  /** 从消息反查所属会话（流式期间 active 可能已被用户切换/删除） */
+  function findSessionOf(m: ChatMessage): ChatSession | undefined {
+    return sessions.value.find(s => s.messages.some(x => x.id === m.id))
+  }
+
+  function touch(m?: ChatMessage) {
+    // 传了 m 但找不到所属会话（流式中被删除）→ 直接 no-op，不误打 active 会话
+    const s = m ? findSessionOf(m) : activeSession.value
     if (s) s.updatedAt = Date.now()
   }
 
@@ -106,9 +112,9 @@ export const useChatStore = defineStore('chat', () => {
     if (sess.messages.length === 0) sess.title = content.slice(0, MAX_TITLE_LEN)
     const m: ChatMessage = { id: uuid(), role: 'user', content, stages: [], citations: [], status: 'done' }
     sess.messages.push(m)
-    touch()
+    touch(m)
     persist()
-    return m
+    return sess.messages[sess.messages.length - 1] // 经 proxy 读回，避免 raw 引用逃逸响应式
   }
 
   function startAssistantMessage(): ChatMessage {
@@ -116,13 +122,14 @@ export const useChatStore = defineStore('chat', () => {
     const m: ChatMessage = { id: uuid(), role: 'assistant', content: '', stages: [], citations: [], status: 'streaming' }
     sess.messages.push(m)
     streaming.value = true
-    touch()
-    return m
+    touch(m)
+    return sess.messages[sess.messages.length - 1] // 经 proxy 读回，避免 raw 引用逃逸响应式
   }
 
   /** SSE 单条消息 → 更新 assistant 占位消息（按文档 §4.6 时序） */
   function onSseMessage(m: ChatMessage, raw: SseMessage) {
-    const sess = activeSession.value
+    // 从 m 反查所属会话；会话已被删除时不回退 activeSession，避免 sessionId 串台
+    const sess = findSessionOf(m)
     if (sess && raw.id && !sess.serverSessionId) sess.serverSessionId = raw.id
     const msg = raw.message
     if (!msg) return
@@ -160,7 +167,7 @@ export const useChatStore = defineStore('chat', () => {
     if (m.status === 'streaming') m.status = 'done'
     streaming.value = false
     abortController = null
-    touch()
+    touch(m)
     persist()
   }
 
@@ -174,7 +181,7 @@ export const useChatStore = defineStore('chat', () => {
     } else m.error = '网络异常，请检查连接后重试'
     streaming.value = false
     abortController = null
-    touch()
+    touch(m)
     persist()
   }
 
