@@ -1,0 +1,225 @@
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+import { streamCompletion } from '../api/chat'
+import { ApiError, StallError } from '../api/errors'
+import { DEFAULT_ADVANCED_CONFIG } from '../config'
+import type { DocCitation, SseMessage } from '../api/types'
+
+export type DocCitationFixture = DocCitation // 兼容测试引用
+
+export interface NormalizedStatistics {
+  firstTokenRt: number
+  tokensPerSec: number
+  totalTokens: number
+  responseTime: number
+}
+
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  stages: string[] // progress 阶段，按出现顺序
+  citations: DocCitation[]
+  statistics?: NormalizedStatistics
+  status: 'streaming' | 'done' | 'error'
+  error?: string
+}
+
+export interface ChatSession {
+  id: string
+  serverSessionId?: string
+  title: string
+  messages: ChatMessage[]
+  createdAt: number
+  updatedAt: number
+}
+
+const STORAGE_KEY = 'gjswz-qa-sessions'
+const MAX_TITLE_LEN = 20
+
+function uuid(): string {
+  return crypto.randomUUID?.() ?? `id-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+export const useChatStore = defineStore('chat', () => {
+  const sessions = ref<ChatSession[]>([])
+  const activeId = ref<string>('')
+  const streaming = ref(false)
+  let abortController: AbortController | null = null
+
+  const activeSession = computed(() => sessions.value.find(s => s.id === activeId.value))
+
+  function persist() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.value))
+  }
+
+  function loadFromStorage() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY)
+      if (!raw) return
+      const list = JSON.parse(raw) as ChatSession[]
+      if (Array.isArray(list)) {
+        sessions.value = list
+        activeId.value = list[0]?.id ?? ''
+      }
+    } catch {
+      // 本地数据损坏则忽略
+    }
+  }
+
+  function createSession(): ChatSession {
+    const now = Date.now()
+    const sess: ChatSession = { id: uuid(), title: '新对话', messages: [], createdAt: now, updatedAt: now }
+    sessions.value.unshift(sess)
+    activeId.value = sess.id
+    persist()
+    return sess
+  }
+
+  function ensureSession(): ChatSession {
+    return activeSession.value ?? createSession()
+  }
+
+  function deleteSession(id: string) {
+    const idx = sessions.value.findIndex(s => s.id === id)
+    if (idx < 0) return
+    sessions.value.splice(idx, 1)
+    if (activeId.value === id) activeId.value = sessions.value[0]?.id ?? ''
+    persist()
+  }
+
+  function renameSession(id: string, title: string) {
+    const s = sessions.value.find(x => x.id === id)
+    if (s && title.trim()) {
+      s.title = title.trim().slice(0, MAX_TITLE_LEN)
+      persist()
+    }
+  }
+
+  function touch() {
+    const s = activeSession.value
+    if (s) s.updatedAt = Date.now()
+  }
+
+  function appendUserMessage(content: string): ChatMessage {
+    const sess = ensureSession()
+    if (sess.messages.length === 0) sess.title = content.slice(0, MAX_TITLE_LEN)
+    const m: ChatMessage = { id: uuid(), role: 'user', content, stages: [], citations: [], status: 'done' }
+    sess.messages.push(m)
+    touch()
+    persist()
+    return m
+  }
+
+  function startAssistantMessage(): ChatMessage {
+    const sess = ensureSession()
+    const m: ChatMessage = { id: uuid(), role: 'assistant', content: '', stages: [], citations: [], status: 'streaming' }
+    sess.messages.push(m)
+    streaming.value = true
+    touch()
+    return m
+  }
+
+  /** SSE 单条消息 → 更新 assistant 占位消息（按文档 §4.6 时序） */
+  function onSseMessage(m: ChatMessage, raw: SseMessage) {
+    const sess = activeSession.value
+    if (sess && raw.id && !sess.serverSessionId) sess.serverSessionId = raw.id
+    const msg = raw.message
+    if (!msg) return
+    const f = msg.features ?? {}
+    switch (msg.type) {
+      case 'progress':
+        if (typeof f.progress === 'string' && f.progress) m.stages.push(f.progress)
+        break
+      case 'text_citations':
+        for (const t of f.text_citations ?? []) m.content += t.text ?? ''
+        break
+      case 'doc_citations':
+        m.citations = f.doc_citations ?? []
+        break
+      case 'statistics':
+        m.statistics = {
+          firstTokenRt: Number(f.first_token_rt ?? 0),
+          tokensPerSec: Number(f.tokens_per_sec ?? 0),
+          totalTokens: Number(f.total_tokens ?? 0),
+          responseTime: Number(f.response_time ?? 0),
+        }
+        break
+      case 'search_citations':
+        // 辅助召回仅作展示预留，第一版不渲染
+        break
+      default:
+        if (raw.status_code === 'ERROR') {
+          m.status = 'error'
+          m.error = '服务返回错误，请重试'
+        }
+    }
+  }
+
+  function finishAssistantMessage(m: ChatMessage) {
+    if (m.status === 'streaming') m.status = 'done'
+    streaming.value = false
+    abortController = null
+    touch()
+    persist()
+  }
+
+  function failAssistantMessage(m: ChatMessage, e: unknown) {
+    m.status = 'error'
+    if (e instanceof ApiError || e instanceof StallError) m.error = e.userMessage
+    else if ((e as Error)?.name === 'AbortError') {
+      m.error = ''
+      m.status = m.content ? 'done' : 'error'
+      if (!m.content) m.error = '已停止生成'
+    } else m.error = '网络异常，请检查连接后重试'
+    streaming.value = false
+    abortController = null
+    touch()
+    persist()
+  }
+
+  /** 发送一条提问并消费流式回答 */
+  async function send(content: string) {
+    const text = content.trim()
+    if (!text || streaming.value) return
+    appendUserMessage(text)
+    const m = startAssistantMessage()
+    abortController = new AbortController()
+    try {
+      await streamCompletion(
+        {
+          content: text,
+          sessionId: activeSession.value?.serverSessionId,
+          advancedConfig: DEFAULT_ADVANCED_CONFIG,
+          signal: abortController.signal,
+        },
+        { onMessage: raw => onSseMessage(m, raw) },
+      )
+      finishAssistantMessage(m)
+    } catch (e) {
+      failAssistantMessage(m, e)
+    }
+  }
+
+  /** 停止生成（中止当前流） */
+  function stop() {
+    abortController?.abort()
+  }
+
+  return {
+    sessions,
+    activeId,
+    activeSession,
+    streaming,
+    createSession,
+    deleteSession,
+    renameSession,
+    appendUserMessage,
+    startAssistantMessage,
+    onSseMessage,
+    finishAssistantMessage,
+    loadFromStorage,
+    send,
+    stop,
+  }
+})
