@@ -73,7 +73,7 @@ export const useChatStore = defineStore('chat', () => {
     sessions.value.unshift(sess)
     activeId.value = sess.id
     persist()
-    return sess
+    return sessions.value[0] // 经 proxy 读回，避免 raw 引用逃逸响应式
   }
 
   function ensureSession(): ChatSession {
