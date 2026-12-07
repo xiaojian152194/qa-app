@@ -1,0 +1,142 @@
+import { ApiError, StallError } from './errors'
+import { pickBizCode } from './kb'
+import { createSseParser } from './sseParser'
+import type { AdvancedConfig, SseMessage } from './types'
+
+export interface StreamOptions {
+  content: string
+  /** 多轮上下文透传（首次不送） */
+  sessionId?: string
+  advancedConfig?: AdvancedConfig
+  /** 外部中止（停止按钮） */
+  signal?: AbortSignal
+}
+
+export interface StreamHandlers {
+  onMessage: (msg: SseMessage) => void
+}
+
+const STALL_TIMEOUT_MS = 30_000
+const MAX_429_RETRIES = 1
+
+async function readStream(resp: Response, onMessage: (m: SseMessage) => void, stall: { poke: () => void }) {
+  if (!resp.body) throw new ApiError(resp.status, 'INTERNAL_ERROR', 'empty body')
+  const reader = resp.body.getReader()
+  const decoder = new TextDecoder()
+  const parser = createSseParser()
+  const seen = new Set<number>()
+  let finished = false
+
+  const handle = (raw: unknown) => {
+    const msg = raw as SseMessage
+    if (typeof msg.index === 'number') {
+      if (seen.has(msg.index)) return // 断线重连可能重复，按 index 去重
+      seen.add(msg.index)
+    }
+    if (msg.finish) finished = true
+    onMessage(msg)
+  }
+
+  try {
+    for (;;) {
+      stall.poke()
+      const { done, value } = await reader.read()
+      if (done) break
+      stall.poke()
+      const events = [...parser.feed(decoder.decode(value, { stream: true }))]
+      events.forEach(handle)
+      if (finished) break
+    }
+    parser.flush().forEach(handle)
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+async function requestOnce(opts: StreamOptions, headers: Record<string, string>): Promise<Response> {
+  return fetch('/api/chat/v2/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      ...(opts.sessionId ? { 'x-session-id': opts.sessionId } : {}),
+      ...headers,
+    },
+    body: JSON.stringify({
+      messages: [{ role: 'user', content: opts.content }],
+      stream: true,
+      ...(opts.advancedConfig ? { advanced_config: opts.advancedConfig } : {}),
+    }),
+    signal: opts.signal ?? null,
+  })
+}
+
+export async function streamCompletion(opts: StreamOptions, handlers: StreamHandlers): Promise<void> {
+  const controller = new AbortController()
+
+  // 30s 僵死看门狗：每次收到数据重置
+  let watchdog: ReturnType<typeof setTimeout> | undefined
+  const stall = {
+    poke: () => {
+      clearTimeout(watchdog)
+      watchdog = setTimeout(() => controller.abort(), STALL_TIMEOUT_MS)
+    },
+  }
+  stall.poke()
+
+  const effectiveSignal = opts.signal
+    ? mergeSignals(opts.signal, controller.signal)
+    : controller.signal
+
+  try {
+    for (let attempt = 0; ; attempt++) {
+      const resp = await requestOnce({ ...opts, signal: effectiveSignal }, {})
+      if (resp.status === 429 && attempt < MAX_429_RETRIES) {
+        const retryAfter = Number(resp.headers.get('Retry-After') ?? resp.headers.get('X-RateLimit-Retry-After') ?? 30)
+        await sleep(Math.min(retryAfter, 120) * 1000, effectiveSignal)
+        continue
+      }
+      if (!resp.ok) {
+        const body = await resp.json().catch(() => null)
+        throw new ApiError(resp.status, pickBizCode(body))
+      }
+      await readStream(resp, handlers.onMessage, stall)
+      return
+    }
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') {
+      if (controller.signal.aborted && !(opts.signal?.aborted)) throw new StallError()
+      throw e // 用户主动停止
+    }
+    throw e
+  } finally {
+    clearTimeout(watchdog)
+  }
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(t)
+      reject(new DOMException('aborted', 'AbortError'))
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+/** 合并两个 AbortSignal（用户停止 + 僵死看门狗） */
+function mergeSignals(a: AbortSignal, b: AbortSignal): AbortSignal {
+  const c = new AbortController()
+  const fire = () => c.abort()
+  if (a.aborted || b.aborted) {
+    c.abort()
+    return c.signal
+  }
+  a.addEventListener('abort', fire, { once: true })
+  b.addEventListener('abort', fire, { once: true })
+  return c.signal
+}
