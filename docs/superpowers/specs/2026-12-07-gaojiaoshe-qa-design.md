@@ -59,10 +59,10 @@ src/
 - `.env.local`（加入 .gitignore）存放：
   - `SFM_APP_KEY=REDACTED_API_KEY`（Bearer Token）
   - `SFM_APP_CODE=REDACTED_APP_CODE`
-  - `SFM_WORKSPACE_CODE`（接口一所需，值待配置）
+  - `SFM_WORKSPACE_CODE`（接口一 kb/list 必填请求头，真实值需用户提供，未提供前知识库页无法联通）
 - Vite dev server 配置 proxy：`/api` → `https://ai-yuliao.hep.com.cn`，在 `configure` 钩子中用 `proxyReq.setHeader` 注入 `Authorization: Bearer …`；`/api/chat` 前缀额外注入 `appCode` 头；`/api/kb` 前缀额外注入 `x-sfm-workspacecode` 头。
 - 密钥不进入浏览器产物；前端代码只请求同源相对路径。
-- 生产环境部署方式本期不处理（文档注明 dev proxy 仅开发用）。
+- 生产环境部署方式本期不处理（dev proxy 仅开发用）。
 
 ### 路径映射
 
@@ -80,21 +80,21 @@ src/
 ### 5.2 流式交互（核心）
 消息按文档 §4.6 时序处理，渲染为 assistant 气泡内的三段结构：
 1. **ProgressStage**：折叠步骤条，展示 progress 消息（检索知识词…多轮改写…检索召回…生成回答中…），当前阶段高亮，完成后收起
-2. **正文**：拼接 `text_citations[].text` 增量，打字机逐段追加
+2. **正文**：拼接 `text_citations[].text` 增量打字机追加；**Markdown 渲染**（代码块、列表、加粗等，引入轻量 md 渲染器），防 XSS（不渲染原始 HTML）
 3. **CitationCard 列表**：渲染 `doc_citations`（见 5.3）
 4. 回答末尾展示 statistics 小字行：首 Token RT、tokens/s、total_tokens、总耗时
 
 ### 5.3 引用卡片（CitationCard）
 - 标题：metadata.file_title + `第 N 页`（pageIndex）
-- 综合分：score（0~100）进度条；悬浮/展开显示 vec_score、normalized_score、rerank_score
+- 综合分：score（0~100）进度条；展开显示 vec_score、normalized_score、rerank_score
 - 摘要：page_content 截断展示，点击展开全文
-- 展开区附 doc_ref.chunk_position（页码 + textBbox 比例坐标）文本信息
+- 展开区附 chunk_position（页码 + textBbox 比例坐标）文本信息
 
 ### 5.4 SSE 客户端（sseClient.ts）
 - POST + fetch ReadableStream 按行解析 `data: {...}`（EventSource 不支持 POST/自定义头，不用）
 - 按外层 `index` 去重；`finish=true` 主动关闭流
-- 30s 无消息判定僵死 → 指数退避重连（1s/2s/4s，最多 3 次）
-- HTTP 429：读 `Retry-After`（或 `X-RateLimit-Retry-After`）等待后重试
+- 30s 无消息判定僵死 → 抛错提示（断点续传服务端未必支持，第一版重连即整轮重问的风险接受，重连逻辑退化为「报错 + 手动重试」）
+- HTTP 429：读 `Retry-After`（或 `X-RateLimit-Retry-After`）等待后重试一次
 - status_code=ERROR 或非 200：抛错给 UI 层展示
 
 ### 5.5 请求参数
@@ -130,5 +130,5 @@ config 中维护 HTTP 状态码 + 业务错误码（PARAM_INVALID / AUTH_FAILED 
 
 ## 10. 验证方式
 
-- `pnpm dev` 启动后手动验证：发起提问观察 SSE 各阶段渲染、重连、空召回；`/kb` 分页与表格渲染
+- `pnpm dev` 启动后手动验证：发起提问观察 SSE 各阶段渲染；`/kb` 分页与表格渲染
 - 无自动化测试要求（如需要可在后续迭代补充）
