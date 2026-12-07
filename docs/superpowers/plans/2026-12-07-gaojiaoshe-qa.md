@@ -202,9 +202,9 @@ createApp(App).mount('#app')
 `web/.env.local`：
 
 ```dotenv
-SFM_APP_KEY=REDACTED_API_KEY
-SFM_APP_CODE=REDACTED_APP_CODE
-SFM_WORKSPACE_CODE=REDACTED_APP_CODE
+SFM_APP_KEY=<真实 API Key，勿提交>
+SFM_APP_CODE=<真实 appCode，勿提交>
+SFM_WORKSPACE_CODE=<真实 workspacecode，按实测结果配置>
 ```
 
 仓库根 `.gitignore`：
