@@ -49,6 +49,8 @@ async function readStream(resp: Response, onMessage: (m: SseMessage) => void, st
     }
     parser.flush().forEach(handle)
   } finally {
+    // finish 提前 break 或异常退出时主动关闭底层连接（文档：收到 finish=true 客户端主动关闭流）
+    await reader.cancel().catch(() => {})
     reader.releaseLock()
   }
 }
@@ -92,8 +94,13 @@ export async function streamCompletion(opts: StreamOptions, handlers: StreamHand
     for (let attempt = 0; ; attempt++) {
       const resp = await requestOnce({ ...opts, signal: effectiveSignal }, {})
       if (resp.status === 429 && attempt < MAX_429_RETRIES) {
-        const retryAfter = Number(resp.headers.get('Retry-After') ?? resp.headers.get('X-RateLimit-Retry-After') ?? 30)
+        const raw = Number(resp.headers.get('Retry-After') ?? resp.headers.get('X-RateLimit-Retry-After'))
+        // 头缺失/非法/非正数时按默认 30s，封顶 120s
+        const retryAfter = Number.isFinite(raw) && raw > 0 ? raw : 30
+        // 退避期间摘下看门狗，避免等待中被误判僵死
+        clearTimeout(watchdog)
         await sleep(Math.min(retryAfter, 120) * 1000, effectiveSignal)
+        stall.poke() // 新请求发出前重新上膛
         continue
       }
       if (!resp.ok) {
