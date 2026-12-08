@@ -1,0 +1,52 @@
+# 固定项目名：仓库目录名含中文时，Compose 默认从目录名推导项目名会得到空串并报
+# "project name must not be empty"，这里显式指定合法的英文项目名。
+name: hep-qa
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: hep-qa-mysql
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123456}
+      MYSQL_DATABASE: ${DB_NAME:-hep_qa}
+      MYSQL_USER: ${DB_USER:-hep_qa}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-hep_qa}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root123456}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  app:
+    build: .
+    container_name: hep-qa-app
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-hep_qa}
+      DB_USER: ${DB_USER:-hep_qa}
+      DB_PASSWORD: ${DB_PASSWORD:-hep_qa}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?APP_JWT_SECRET 必须在 .env 中设置}
+      APP_INIT_ADMIN_USERNAME: ${APP_INIT_ADMIN_USERNAME:-admin@inspur.com}
+      APP_INIT_ADMIN_PASSWORD: ${APP_INIT_ADMIN_PASSWORD:-inspur@inspur.com}
+      SFM_BASE_URL: ${SFM_BASE_URL:-https://ai-yuliao.hep.com.cn}
+      SFM_APP_KEY: ${SFM_APP_KEY:-}
+      SFM_APP_CODE: ${SFM_APP_CODE:-}
+      SFM_WORKSPACE_CODE: ${SFM_WORKSPACE_CODE:-}
+      APP_CHAT_READ_TIMEOUT_SECONDS: ${APP_CHAT_READ_TIMEOUT_SECONDS:-30}
+    ports:
+      - "8080:8080"
+
+volumes:
+  mysql_data:

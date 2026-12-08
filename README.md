@@ -1,14 +1,139 @@
 # 高教社智能问答
 
-面向高教社语料库的 RAG 智能问答 Web 应用。经典对话式流式问答 + 知识库列表浏览，支持 JWT 登录与角色权限。
+面向高教社语料库的 RAG 智能问答 Web 应用。经典对话式流式问答 + 知识库列表浏览，支持 JWT 登录、角色权限与管理员后台。
+
+## 架构
+
+```
+浏览器（Vue 3 单页应用）
+        │  HTTP :8080
+        ▼
+Spring Boot 2.7（Java 8，单进程）
+  ├─ 静态资源：内嵌前端 dist（SPA history fallback）
+  ├─ /api/**：JWT 鉴权 + 角色校验
+  ├─ MySQL 8：用户、问答记录、登录记录
+  └─ SFM 网关：知识库列表、SSE 问答（密钥仅在服务端）
+```
 
 - 前端：Vue 3（`<script setup>` + TypeScript）+ [antdv-next](https://www.antdv-next.com) + Pinia + Vue Router + Vite
 - 后端：Spring Boot 2.7（Java 8），代理 SFM 平台知识库列表与 SSE 问答接口，MySQL 存储用户、问答与登录记录
-- 部署：前端构建产物复制进后端 jar，单进程即单镜像，浏览器产物不含任何 SFM 密钥
+- 部署：前端构建产物复制进后端 jar，单进程即单镜像；浏览器产物不含任何 SFM 密钥
+
+## 快速开始（Docker Compose）
+
+环境要求：Docker Engine 24+ / Docker Desktop（Compose v2）。镜像构建在**用户本机**完成，无需预装 Node.js、JDK 或 Maven。
+
+```bash
+cp .env.example .env
+# 编辑 .env：至少替换 APP_JWT_SECRET（≥32 位随机串），并填写 SFM_* 凭据
+docker compose up -d --build
+```
+
+打开 <http://localhost:8080> 即可使用。
+
+- compose 项目名已固定为 `hep-qa`：仓库目录名含中文时，Compose 默认推导出的项目名会为空并报 `project name must not be empty`，显式指定后不受目录名影响。
+- 首次构建会拉取 Node / Maven / JDK 基础镜像并下载依赖，耗时数分钟。
+- 初始管理员：**admin@inspur.com / inspur@inspur.com**，首次登录强制修改密码。
+- `APP_JWT_SECRET` 未设置时 compose 会直接报错退出，避免默认密钥被带上线。
+- 生产环境请在**首次启动前**修改 `.env` 中的 `MYSQL_ROOT_PASSWORD`、`DB_PASSWORD`、`APP_INIT_ADMIN_PASSWORD` 与 `APP_JWT_SECRET`。
+
+常用运维命令：
+
+```bash
+docker compose ps                 # 查看容器状态
+docker compose logs -f app        # 查看应用日志
+docker compose down               # 停止并删除容器（保留数据卷）
+docker compose down -v            # 停止并删除容器与 MySQL 数据卷（清空数据）
+```
+
+MySQL 数据保存在 compose 命名卷 `mysql_data`（因项目名固定为 `hep-qa`，实际 Docker 卷名为 `hep-qa_mysql_data`），容器重建不丢数据；健康检查通过（`mysqladmin ping`）后 app 才会启动，首次启动由 `schema.sql` 自动建表并初始化角色与管理员。
+
+镜像由根目录 `Dockerfile` 三阶段构建：
+
+1. `node:20-alpine` 构建前端（`pnpm build`）；
+2. `maven:3.9-eclipse-temurin-8` 把前端 `dist/` 复制进 `server/src/main/resources/static/` 并打包 fat jar；
+3. `eclipse-temurin:8-jre` 仅复制 jar 运行，`EXPOSE 8080`。
+
+## 本地开发
+
+环境要求：Node.js ≥ 20、pnpm、JDK 8、Maven 3.9+、MySQL 8（或 Docker）。
+
+```bash
+# 0. 可选：用 compose 只启动 MySQL（先准备 .env，compose 会校验 APP_JWT_SECRET 必填）
+cp .env.example .env
+docker compose up -d mysql
+
+# 1. 后端 8080（默认连 localhost:3306/hep_qa，账号 hep_qa/hep_qa）
+cd server
+mvn spring-boot:run
+
+# 2. 前端 5173（Vite 把 /api 代理到 http://localhost:8080）
+cd web
+pnpm install
+pnpm dev
+```
+
+浏览器打开 <http://localhost:5173>。开发态需要同时启动后端（8080）与 `pnpm dev`；登录、问答、知识库等接口全部由后端处理。
+
+也可以把前端产物并入 jar，单进程运行：
+
+```bash
+cd web
+pnpm build:server        # vite build + 复制 dist/ 到 server/src/main/resources/static/
+cd ../server
+mvn -DskipTests package
+java -jar target/qa-server-1.0.0.jar
+```
+
+然后访问 <http://localhost:8080>。
+
+## 环境变量
+
+后端通过环境变量注入配置（默认值见 `server/src/main/resources/application.yml`）：
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `APP_JWT_SECRET` | 无（compose 必填） | JWT 签名密钥，生产环境必须设置为 ≥32 位随机串 |
+| `APP_JWT_EXPIRE_HOURS` | `8` | 登录 token 有效期（小时） |
+| `DB_HOST` | `localhost` | MySQL 主机（compose 内为 `mysql`） |
+| `DB_PORT` | `3306` | MySQL 端口 |
+| `DB_NAME` | `hep_qa` | 数据库名 |
+| `DB_USER` | `hep_qa` | 数据库用户 |
+| `DB_PASSWORD` | `hep_qa` | 数据库密码 |
+| `APP_INIT_ADMIN_USERNAME` | `admin@inspur.com` | 初始管理员账号（仅用户表为空时创建） |
+| `APP_INIT_ADMIN_PASSWORD` | `inspur@inspur.com` | 初始管理员密码，首次登录强制修改 |
+| `SFM_BASE_URL` | `https://ai-yuliao.hep.com.cn` | SFM 网关地址 |
+| `SFM_APP_KEY` | 空 | SFM API Key（Bearer Token） |
+| `SFM_APP_CODE` | 空 | SFM 应用编码 appCode |
+| `SFM_WORKSPACE_CODE` | 空 | SFM 工作空间编码，知识库列表接口必填 |
+| `APP_CHAT_CONCURRENCY` | `8` | 问答并发上限 |
+| `APP_CHAT_READ_TIMEOUT_SECONDS` | `30` | 问答读取超时（秒） |
+
+- SFM 凭据**只存在于后端进程**；前端只请求同源相对路径 `/api/…` 并携带登录 JWT，浏览器产物中不含任何密钥。
+- 前端不读取 SFM 环境变量，本地开发无需 `web/.env.local`。
+- `.env` 含真实密钥，已被 `.gitignore` 忽略；仓库只提交占位模板 `.env.example`。
+- `MYSQL_ROOT_PASSWORD` 仅用于 compose 中 MySQL 容器的 root 密码，不会传给应用容器。
+
+## 权限说明
+
+| 功能 | 普通用户（`user`） | 管理员（`admin`） |
+| --- | --- | --- |
+| 智能问答（流式回答、多轮会话、引用） | ✅ | ✅ |
+| 知识库列表 | ❌ | ✅ |
+| 问答记录 | ❌ | ✅ |
+| 登录记录 | ❌ | ✅ |
+| 用户管理（新增/编辑/禁用/删除/重置密码） | ❌ | ✅ |
+
+- 所有用户首次登录都必须先修改初始密码（未改密时除改密/登出/查自身信息外的接口返回 403）。
+- 后端每次请求都按数据库中的最新角色与状态校验，禁用、降级、重置密码即时生效。
 
 ## 目录结构
 
 ```
+Dockerfile                 # 三阶段构建：前端 → 后端 jar → 运行镜像
+docker-compose.yml         # MySQL 8 + 应用（含健康检查与数据卷）
+.env.example               # 环境变量模板（复制为 .env 后填写）
+.dockerignore              # 构建上下文排除项（保留 web/public/login.mp4）
 web/
 ├── src/
 │   ├── api/            # 类型定义、SSE 解析器、错误、http 封装与各接口
@@ -30,80 +155,6 @@ server/
 └── pom.xml
 ```
 
-## 快速开始
-
-环境要求：Node.js ≥ 20、pnpm、JDK 8、Maven 3.9+、MySQL 8。
-
-```bash
-cd web
-pnpm install
-```
-
-### 配置
-
-SFM 凭据只存在于后端进程，通过环境变量注入（默认值见 `server/src/main/resources/application.yml`）：
-
-```dotenv
-# 数据库
-DB_HOST=localhost
-DB_PORT=3306
-DB_NAME=hep_qa
-DB_USER=hep_qa
-DB_PASSWORD=hep_qa
-# SFM 平台
-SFM_BASE_URL=https://ai-yuliao.hep.com.cn
-SFM_APP_KEY=<API Key，Bearer Token>
-SFM_APP_CODE=<应用编码 appCode>
-SFM_WORKSPACE_CODE=<工作空间编码，知识库列表接口必填>
-# JWT 与初始管理员（生产环境务必修改）
-APP_JWT_SECRET=<至少 32 位随机串>
-APP_INIT_ADMIN_USERNAME=admin@inspur.com
-APP_INIT_ADMIN_PASSWORD=inspur@inspur.com
-```
-
-> 前端只请求同源相对路径 `/api/…` 并携带登录 JWT，不含任何 SFM 密钥；真实密钥由后端代理在服务端注入。
-
-### 开发态启动
-
-前后端分别启动：
-
-```bash
-# 终端 1：后端 8080
-cd server
-mvn spring-boot:run
-
-# 终端 2：前端 5173（Vite 把 /api 代理到 http://localhost:8080）
-cd web
-pnpm dev
-```
-
-浏览器打开 <http://localhost:5173>。开发态需要同时启动后端(8080) 与 `pnpm dev`；登录、问答、知识库等接口全部由后端处理。
-
-- 顶部菜单「智能问答」→ 聊天页（流式回答、进度、引用、多轮对话）
-- 顶部菜单「知识库」→ 知识库列表（服务端分页，仅管理员）
-- 管理员另有「问答记录」「登录记录」「用户管理」页面
-
-## 单镜像构建
-
-前端产物打进后端 jar，最终只需部署一个 jar：
-
-```powershell
-cd web
-pnpm build:server        # vite build + 复制 dist/ 到 server/src/main/resources/static/
-cd ..\server
-mvn -q -DskipTests package
-```
-
-产物形态：`server/target/qa-server-1.0.0.jar` 内嵌前端静态资源
-
-- `BOOT-INF/classes/static/index.html`
-- `BOOT-INF/classes/static/login.mp4`
-- `BOOT-INF/classes/static/assets/*.js|*.css`
-
-运行 `java -jar target/qa-server-1.0.0.jar` 即可由同一进程提供页面与 `/api`，无需单独的 Nginx/静态服务器。SPA history 路由由后端 fallback 到 `index.html`。
-
-> `server/src/main/resources/static/` 是 `pnpm build:server` 生成的构建产物，已被 `.gitignore` 忽略，不要提交。
-
 ## 脚本
 
 | 命令 | 说明 |
@@ -120,6 +171,7 @@ mvn -q -DskipTests package
 | `/api/chat/completions` | 校验登录态后代理 SFM 问答接口，SSE 流式透传并落库 |
 | `/api/kb/list` | 代理 SFM 知识库列表接口（仅管理员） |
 | `/api/auth/*`、`/api/users`、`/api/qa-records`、`/api/login-records` | 后端本地接口（JWT + 角色校验） |
+| `/api/health` | 健康检查，返回 `{"status":"UP"}` |
 
 - 知识库列表：`POST /api/kb/list`，请求体 `{ "pageIndex": 1, "pageSize": 10 }`
 - 智能问答：`POST /api/chat/completions`，请求体 `{ "messages": [{ "role": "user", "content": "…" }], "stream": true, "advanced_config": { … } }`，多轮会话通过 `x-session-id` 头透传；响应为 SSE（`stream: true`），按 `message.type` 分派：`progress` / `text`（增量 token）/ `text_citations`（全文）/ `doc_citations`（引用）/ `statistics`（统计）
@@ -128,4 +180,13 @@ mvn -q -DskipTests package
 
 - 生产环境直接部署内嵌前端产物的 fat jar，SFM 凭据只放在后端环境变量中，不进入浏览器产物。
 - 路由使用 HTML5 history 模式，后端已配置 SPA fallback（所有前端路径 forward 到 `index.html`）。
-- 更新前端后需重新执行 `pnpm build:server` 再打包，确保 jar 内静态资源是最新构建。
+- 更新前端后重建镜像即可：`docker compose up -d --build`；如直接部署 jar，则先 `pnpm build:server` 再 `mvn -DskipTests package`。
+- `web/dist/`、`server/src/main/resources/static/`、`server/target/`、`.env` 均为构建/本地文件，已被 `.gitignore` 忽略，不要提交。
+- 数据备份请备份 MySQL 数据卷：`docker run --rm -v hep-qa_mysql_data:/data -v <宿主机备份目录>:/backup alpine tar czf /backup/mysql-data.tar.gz -C /data .`；删除卷会清空所有用户与记录。
+- 服务健康检查：`GET http://localhost:8080/api/health`。
+
+## 已知限制
+
+- 当前开发机未安装 Docker，`Dockerfile` 与 `docker-compose.yml` **未在本机实际构建验证**；首次部署请在装有 Docker 的环境执行 `docker compose up -d --build`，并用 `docker compose logs -f app` 确认启动成功。
+- 运行镜像以 root 用户启动（简化配置），对安全要求更高的环境可自行改为非 root 用户。
+- 单实例部署：问答并发由 `APP_CHAT_CONCURRENCY` 限制，横向扩容需要额外处理会话与数据库连接。

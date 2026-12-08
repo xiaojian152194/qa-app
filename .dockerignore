@@ -1,0 +1,20 @@
+# 构建产物与依赖（镜像内重新安装 / 编译，不复制宿主机的）
+**/target/
+**/node_modules/
+**/dist/
+**/.tools/
+
+# 版本库、文档与二进制资料
+.git/
+docs/
+*.docx
+
+# 后端静态目录由构建阶段复制前端 dist 生成，不使用宿主机副本
+server/src/main/resources/static/
+
+# 本地环境变量（含真实密钥），绝不进入构建上下文
+.env
+.env.local
+**/.env.local
+
+# 说明：web/public/login.mp4 必须保留（vite 会复制到 dist/），不要在此排除 *.mp4
