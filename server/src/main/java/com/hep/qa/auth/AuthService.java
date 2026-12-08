@@ -48,8 +48,9 @@ public class AuthService {
             throw new ApiException(401, "用户名或密码错误");
         }
         if (user.getStatus() == 0) {
+            // 审计记录保留真实原因，但对外与密码错误统一文案，避免泄漏账号是否存在
             loginRecordRepository.insert(user.getId(), username, false, ip, userAgent, "账号已禁用");
-            throw new ApiException(403, "账号已被禁用");
+            throw new ApiException(401, "用户名或密码错误");
         }
         if (password == null || !passwordEncoder.matches(password, user.getPasswordHash())) {
             loginRecordRepository.insert(user.getId(), username, false, ip, userAgent, "密码错误");

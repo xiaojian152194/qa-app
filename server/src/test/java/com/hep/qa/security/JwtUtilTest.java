@@ -57,4 +57,15 @@ class JwtUtilTest {
         ApiException ex = assertThrows(ApiException.class, () -> jwtUtil.parse("not-a-jwt"));
         assertEquals(401, ex.getStatus());
     }
+
+    @Test
+    void expiredTokenThrows401() {
+        // 负数有效期直接签发一个已过期 token，验证过期解析统一映射为 401
+        JwtUtil shortLived = new JwtUtil("unit-test-secret-key-0123456789abcdef", -1);
+        String expired = shortLived.sign(5L, "expired-user", "user", false);
+
+        ApiException ex = assertThrows(ApiException.class, () -> shortLived.parse(expired));
+        assertEquals(401, ex.getStatus());
+        assertEquals("登录已过期，请重新登录", ex.getMessage());
+    }
 }

@@ -214,7 +214,7 @@ git add -A && git commit -m "feat(server): Spring Boot 骨架、数据表与构�
   1. 正确账号密码登录 200 且返回 token；
   2. 错误密码 401 且 `login_record` 有失败记录；
   3. 未带 token 访问 `/api/users` 401；
-  4. `must_change_password=1` 的 token 访问 `/api/users` 403 且错误文案含「修改初始密码」；访问 `/api/auth/change-password` 放行（旧密码错误返回 401）。
+  4. `must_change_password=1` 的 token 访问 `/api/users` 403 且错误文案含「修改初始密码」；访问 `/api/auth/change-password` 放行（旧密码错误返回 400）。
 - 运行 `mvn test`。
 
 - [ ] **Step 8: Commit**

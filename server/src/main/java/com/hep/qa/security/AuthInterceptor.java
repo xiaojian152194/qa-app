@@ -1,6 +1,8 @@
 package com.hep.qa.security;
 
 import com.hep.qa.common.ApiException;
+import com.hep.qa.user.UserEntity;
+import com.hep.qa.user.UserRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -11,8 +13,11 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * JWT 鉴权拦截器：解析 Authorization 头，注入 {@link UserContext}，
- * 并强制首登用户先修改密码。
+ * JWT 鉴权拦截器：解析 Authorization 头并回查数据库确认账号可用，
+ * 注入 {@link UserContext}，并强制首登用户先修改密码。
+ *
+ * <p>角色与是否必须改密以数据库为准（而不是 token 里的旧值），
+ * 这样禁用、降级、重置密码都能即时生效。</p>
  */
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
@@ -28,8 +33,11 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     private final JwtUtil jwtUtil;
 
-    public AuthInterceptor(JwtUtil jwtUtil) {
+    private final UserRepository userRepository;
+
+    public AuthInterceptor(JwtUtil jwtUtil, UserRepository userRepository) {
         this.jwtUtil = jwtUtil;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -53,15 +61,22 @@ public class AuthInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        CurrentUser user = new CurrentUser(
-                payload.getUid(),
-                payload.getUsername(),
-                payload.getRole(),
-                payload.isMustChangePassword()
-        );
-        UserContext.set(user);
+        UserEntity user = userRepository.findById(payload.getUid());
+        if (user == null || user.getStatus() == 0) {
+            JsonResponse.write(response, 401, "账号不可用，请重新登录");
+            return false;
+        }
 
-        if (user.isMustChangePassword() && !MUST_CHANGE_WHITELIST.contains(resolvePath(request))) {
+        // 以数据库中的最新状态为准，避免 token 签发后禁用 / 降级 / 改密不生效
+        CurrentUser currentUser = new CurrentUser(
+                user.getId(),
+                user.getUsername(),
+                user.getRoleCode(),
+                user.isMustChangePassword()
+        );
+        UserContext.set(currentUser);
+
+        if (currentUser.isMustChangePassword() && !MUST_CHANGE_WHITELIST.contains(resolvePath(request))) {
             // preHandle 返回 false 时 Spring 不会回调本拦截器的 afterCompletion，必须自行清理
             UserContext.clear();
             JsonResponse.write(response, 403, "请先修改初始密码");

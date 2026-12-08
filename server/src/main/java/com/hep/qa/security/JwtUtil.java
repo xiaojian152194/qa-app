@@ -4,6 +4,8 @@ import com.hep.qa.common.ApiException;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -18,7 +20,12 @@ import java.util.Date;
 @Component
 public class JwtUtil {
 
+    private static final Logger log = LoggerFactory.getLogger(JwtUtil.class);
+
     private static final long ONE_HOUR_MILLIS = 3600_000L;
+
+    /** 与 application.yml 中 app.jwt.secret 的默认值保持一致。 */
+    private static final String DEFAULT_SECRET = "change-me-in-production-please-32chars";
 
     private final byte[] secretBytes;
 
@@ -28,6 +35,9 @@ public class JwtUtil {
                    @Value("${app.jwt.expire-hours}") long expireHours) {
         this.secretBytes = secret.getBytes(StandardCharsets.UTF_8);
         this.expireHours = expireHours;
+        if (DEFAULT_SECRET.equals(secret)) {
+            log.warn("正在使用默认 JWT 密钥，生产环境请设置 APP_JWT_SECRET 环境变量");
+        }
     }
 
     /**

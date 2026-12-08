@@ -1,14 +1,20 @@
 package com.hep.qa.security;
 
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.util.ClassUtils;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.lang.reflect.Method;
 
 /**
  * 角色校验拦截器：读取方法或类上的 {@link RequireRole} 注解。
+ *
+ * <p>使用 {@link AnnotatedElementUtils} 做合并注解查找、{@link ClassUtils#getUserClass(Class)}
+ * 还原被代理前的用户类，避免 CGLIB / JDK 代理导致注解丢失。</p>
  */
 @Component
 public class RoleCheckInterceptor implements HandlerInterceptor {
@@ -20,9 +26,12 @@ public class RoleCheckInterceptor implements HandlerInterceptor {
             return true;
         }
         HandlerMethod handlerMethod = (HandlerMethod) handler;
-        RequireRole requireRole = handlerMethod.getMethodAnnotation(RequireRole.class);
+        Class<?> userClass = ClassUtils.getUserClass(handlerMethod.getBeanType());
+        Method userMethod = ClassUtils.getMostSpecificMethod(handlerMethod.getMethod(), userClass);
+
+        RequireRole requireRole = AnnotatedElementUtils.findMergedAnnotation(userMethod, RequireRole.class);
         if (requireRole == null) {
-            requireRole = handlerMethod.getBeanType().getAnnotation(RequireRole.class);
+            requireRole = AnnotatedElementUtils.findMergedAnnotation(userClass, RequireRole.class);
         }
         if (requireRole == null) {
             return true;
