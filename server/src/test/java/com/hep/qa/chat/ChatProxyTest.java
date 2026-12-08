@@ -40,6 +40,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -217,6 +218,8 @@ class ChatProxyTest {
 
         assertTrue(sse.contains("data:"));
         assertEquals(bodySessionId, LAST_SESSION_HEADER.get(), "body session_id 应优先转发给 SFM");
+        assertFalse(LAST_BODY.get().contains("session_id"),
+                "session_id 只通过请求头转发，不应出现在 SFM 请求体中：" + LAST_BODY.get());
 
         Map<String, Object> record = awaitFinishedRecord(bodySessionId);
         assertEquals("success", record.get("status"));

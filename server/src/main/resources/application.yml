@@ -28,3 +28,4 @@ app:
     workspace-code: ${SFM_WORKSPACE_CODE:}
   chat:
     concurrency: ${APP_CHAT_CONCURRENCY:8}
+    read-timeout-seconds: ${APP_CHAT_READ_TIMEOUT_SECONDS:30}

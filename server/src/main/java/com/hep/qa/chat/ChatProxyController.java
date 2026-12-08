@@ -21,7 +21,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.RejectedExecutionException;
 
 /**
  * SFM 问答代理：鉴权 → 校验 → 建 pending 记录 → 后台流式透传并落库。
@@ -105,8 +104,9 @@ public class ChatProxyController {
         try {
             sfmExecutor.execute(() -> stream(recordId, emitter, control, state,
                     requestJson, resolvedSessionId, startMs));
-        } catch (RejectedExecutionException ex) {
-            log.warn("问答线程池已满，记录 {} 标记 error", recordId);
+        } catch (RuntimeException ex) {
+            // 线程池拒绝（RejectedExecutionException）或其它提交异常：不能把 pending 记录留在库里
+            log.warn("问答任务提交失败，记录 {} 标记 error：{}", recordId, ex.getMessage());
             control.abort();
             failQuietly(recordId, state, "服务繁忙", "error", startMs);
             throw new ApiException(503, "问答服务繁忙，请稍后重试");

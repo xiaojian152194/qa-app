@@ -14,8 +14,8 @@ public class ChatRequest {
 
     private Boolean stream;
 
-    /** 可选的会话 id（兼容前端放在 body 的写法；header x-session-id 优先被 body 覆盖）。 */
-    @JsonProperty("session_id")
+    /** 可选的会话 id（仅用于读取；不随请求体转发给 SFM，转发时以 x-session-id 头传递）。 */
+    @JsonProperty(value = "session_id", access = JsonProperty.Access.WRITE_ONLY)
     private String sessionId;
 
     /** 前端高级配置，后端不解读，原样透传。 */

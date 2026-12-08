@@ -3,6 +3,7 @@ package com.hep.qa.chat;
 import com.hep.qa.config.SfmProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.BufferedReader;
@@ -12,6 +13,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -33,14 +35,18 @@ public class SfmClient {
 
     private static final int CONNECT_TIMEOUT_MS = 10_000;
 
-    private static final int READ_TIMEOUT_MS = 300_000;
-
     private static final int ERROR_BODY_MAX_LENGTH = 2000;
+
+    /** 读取超时可配置，避免客户端断开后 worker 长时间占用线程 */
+    private final int readTimeoutMs;
 
     private final SfmProperties sfmProperties;
 
-    public SfmClient(SfmProperties sfmProperties) {
+    public SfmClient(SfmProperties sfmProperties,
+                     @Value("${app.chat.read-timeout-seconds:30}") int readTimeoutSeconds) {
         this.sfmProperties = sfmProperties;
+        int seconds = readTimeoutSeconds > 0 ? readTimeoutSeconds : 30;
+        this.readTimeoutMs = seconds * 1000;
     }
 
     /**
@@ -55,6 +61,10 @@ public class SfmClient {
      */
     public void streamChat(String requestJson, String sessionId, StreamControl control,
                            DataHandler handler) {
+        // 打开连接前先判中止：客户端已走则不再向 SFM 发无意义请求
+        if (control != null && control.isAborted()) {
+            throw new ClientDisconnectedException(null);
+        }
         HttpURLConnection connection = null;
         long startedAt = System.currentTimeMillis();
         try {
@@ -89,6 +99,12 @@ public class SfmClient {
                     }
                 }
             }
+        } catch (SocketTimeoutException ex) {
+            // 主动断连后底层连接可能先触发读超时；仍按客户端断开处理，避免误报 SFM 超时
+            if (control != null && control.isAborted()) {
+                throw new ClientDisconnectedException(ex);
+            }
+            throw new SfmException("SFM 响应超时", ex);
         } catch (SfmException | ClientDisconnectedException ex) {
             throw ex;
         } catch (IOException ex) {
@@ -114,7 +130,7 @@ public class SfmClient {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setRequestMethod("POST");
         connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-        connection.setReadTimeout(READ_TIMEOUT_MS);
+        connection.setReadTimeout(readTimeoutMs);
         connection.setDoOutput(true);
         connection.setRequestProperty("Authorization", "Bearer " + sfmProperties.getAppKey().trim());
         connection.setRequestProperty("appCode",
@@ -196,18 +212,27 @@ public class SfmClient {
         private final AtomicBoolean aborted = new AtomicBoolean(false);
 
         /**
-         * 标记客户端已断开并关闭底层连接，使 worker 线程的阻塞读立即返回。
+         * 标记客户端已断开，并把关闭底层连接的动作放到独立守护线程。
+         *
+         * <p>JDK 8 的 {@code ChunkedInputStream} read/close 都是 synchronized，
+         * 在 Tomcat/Spring 异步回调线程里直接 disconnect 会被阻塞到读超时（实测可达数分钟），
+         * 这里必须保证 abort 本身立即返回。</p>
          */
         public void abort() {
             aborted.set(true);
             HttpURLConnection current = connection.getAndSet(null);
-            if (current != null) {
+            if (current == null) {
+                return;
+            }
+            Thread closer = new Thread(() -> {
                 try {
                     current.disconnect();
                 } catch (Exception ex) {
                     log.debug("关闭 SFM 连接失败：{}", ex.getMessage());
                 }
-            }
+            }, "sfm-abort");
+            closer.setDaemon(true);
+            closer.start();
         }
 
         public boolean isAborted() {
