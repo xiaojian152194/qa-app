@@ -83,7 +83,7 @@ onMounted(() => {
     <AApp>
       <Layout v-if="showChrome" class="app-layout">
         <LayoutHeader class="app-header">
-          <div class="logo">高教社智能问答</div>
+          <div class="logo">高教社智能问答平台</div>
           <Menu
             class="app-menu"
             :selected-keys="selectedKeys"

@@ -79,6 +79,17 @@ function onCompositionEnd(): void {
 <template>
   <div class="login-page">
     <section class="login-visual">
+      <!-- 模糊铺底：用同一视频放大模糊填充黑边，避免上下留白 -->
+      <video
+        class="login-video-bg"
+        src="/login.mp4"
+        autoplay
+        muted
+        loop
+        playsinline
+        preload="metadata"
+        aria-hidden="true"
+      ></video>
       <video
         class="login-video"
         src="/login.mp4"
@@ -99,7 +110,7 @@ function onCompositionEnd(): void {
     <section class="login-panel">
       <div class="login-form">
         <h1 class="login-title">欢迎登录</h1>
-        <p class="login-subtitle">高教社语料库与 Lovong 创新应用平台</p>
+        <p class="login-subtitle">高教社智能问答平台</p>
 
         <label class="field">
           <span class="field-label">登录名</span>
@@ -150,6 +161,7 @@ function onCompositionEnd(): void {
 .login-page {
   display: flex;
   width: 100%;
+  max-width: 100vw;
   height: 100vh;
   min-height: 100vh;
   overflow: hidden;
@@ -158,28 +170,44 @@ function onCompositionEnd(): void {
     'Microsoft YaHei', sans-serif;
 }
 
-/* 左侧：约 62% 视频视觉区 */
+/* 左侧：约 62% 视频视觉区（视频完整居中显示） */
 .login-visual {
   position: relative;
   flex: 1 1 62%;
   min-width: 0;
   overflow: hidden;
-  background: #0b1020;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 40%, #1a1f42 0%, #0b1020 62%);
 }
 
-.login-video {
+.login-video-bg {
   position: absolute;
   inset: 0;
   z-index: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  filter: blur(46px) saturate(1.15) brightness(0.5);
+  transform: scale(1.12);
+  pointer-events: none;
+}
+
+.login-video {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center center;
 }
 
 .visual-mask {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   background: linear-gradient(
       110deg,
       rgba(9, 12, 32, 0.78) 0%,
@@ -194,7 +222,7 @@ function onCompositionEnd(): void {
   position: absolute;
   left: 56px;
   bottom: 56px;
-  z-index: 2;
+  z-index: 3;
   max-width: 520px;
   color: #fff;
 }
@@ -228,8 +256,8 @@ function onCompositionEnd(): void {
 }
 
 .login-form {
-  width: 420px;
-  max-width: 100%;
+  width: 100%;
+  max-width: 420px;
 }
 
 .login-title {
@@ -321,6 +349,7 @@ function onCompositionEnd(): void {
     flex: 1 0 auto;
     width: 100%;
     min-width: 0;
+    box-sizing: border-box;
     padding: 36px 24px 48px;
   }
 
