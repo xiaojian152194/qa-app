@@ -1,14 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// sessionStorage shim（node 环境）
-class MemStorage {
-  private m = new Map<string, string>()
-  getItem = (k: string) => this.m.get(k) ?? null
-  setItem = (k: string, v: string) => void this.m.set(k, v)
-  removeItem = (k: string) => void this.m.delete(k)
-  clear = () => this.m.clear()
-}
-;(globalThis as Record<string, unknown>).sessionStorage = new MemStorage()
 
 import { HttpError, clearToken, getToken, request, setToken } from './http'
 
@@ -28,7 +19,7 @@ function headersOf(callIndex = 0): Record<string, string> {
 
 describe('http request', () => {
   beforeEach(() => {
-    sessionStorage.clear()
+    clearToken()
     fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
   })
@@ -126,7 +117,7 @@ describe('http request', () => {
     expect((error as HttpError).userMessage).toBe('请先修改初始密码')
   })
 
-  it('getToken / setToken / clearToken 读写 sessionStorage', () => {
+  it('getToken / setToken / clearToken 读写会话 Cookie（测试环境为内存）', () => {
     clearToken()
     expect(getToken()).toBeNull()
     setToken('t-1')

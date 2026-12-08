@@ -21,7 +21,7 @@ vi.mock('../router', () => ({
   router: { push: vi.fn(), replace: vi.fn() },
 }))
 
-import { request } from '../api/http'
+import { clearToken, getToken, request, setToken } from '../api/http'
 import { router } from '../router'
 import { useAuthStore, type AuthUser } from './auth'
 
@@ -55,11 +55,12 @@ describe('useAuthStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     sessionStorage.clear()
+    clearToken()
     mockRequest.mockReset()
     vi.mocked(router.push).mockClear()
   })
 
-  it('login 解析响应并保存 token / user 到内存与 sessionStorage', async () => {
+  it('login 解析响应并保存 token（会话 Cookie）与 user（sessionStorage）', async () => {
     mockRequest.mockResolvedValueOnce({ token: 'jwt-token', user: adminUser })
 
     const store = useAuthStore()
@@ -72,7 +73,7 @@ describe('useAuthStore', () => {
     expect(store.token).toBe('jwt-token')
     expect(store.user).toEqual(adminUser)
     expect(store.isLoggedIn).toBe(true)
-    expect(sessionStorage.getItem('gjswz-token')).toBe('jwt-token')
+    expect(getToken()).toBe('jwt-token')
     expect(JSON.parse(sessionStorage.getItem('gjswz-user') ?? '')).toMatchObject({
       username: 'admin',
       role: 'admin',
@@ -109,7 +110,7 @@ describe('useAuthStore', () => {
     expect(store.token).toBe('')
     expect(store.user).toBeNull()
     expect(store.isLoggedIn).toBe(false)
-    expect(sessionStorage.getItem('gjswz-token')).toBeNull()
+    expect(getToken()).toBeNull()
     expect(sessionStorage.getItem('gjswz-user')).toBeNull()
     expect(router.push).toHaveBeenCalledWith('/login')
   })
@@ -123,12 +124,12 @@ describe('useAuthStore', () => {
     await store.logout()
 
     expect(store.isLoggedIn).toBe(false)
-    expect(sessionStorage.getItem('gjswz-token')).toBeNull()
+    expect(getToken()).toBeNull()
     expect(router.push).toHaveBeenCalledWith('/login')
   })
 
-  it('restore 从 sessionStorage 恢复 token 与 user', () => {
-    sessionStorage.setItem('gjswz-token', 'saved-token')
+  it('restore 从会话 Cookie 恢复 token、从 sessionStorage 恢复 user', () => {
+    setToken('saved-token')
     sessionStorage.setItem('gjswz-user', JSON.stringify(adminFirstLogin))
 
     const store = useAuthStore()
@@ -147,7 +148,7 @@ describe('useAuthStore', () => {
     expect(store.isLoggedIn).toBe(false)
     expect(store.user).toBeNull()
 
-    sessionStorage.setItem('gjswz-token', 'only-token')
+    setToken('only-token')
     sessionStorage.setItem('gjswz-user', '{bad json')
     store.restore()
     expect(store.token).toBe('only-token')
@@ -174,7 +175,7 @@ describe('useAuthStore', () => {
     )
     expect(store.token).toBe('fresh-token')
     expect(store.mustChangePassword).toBe(false)
-    expect(sessionStorage.getItem('gjswz-token')).toBe('fresh-token')
+    expect(getToken()).toBe('fresh-token')
   })
 
   it('fetchMe 用后端数据刷新用户信息', async () => {

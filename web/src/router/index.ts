@@ -37,7 +37,7 @@ export const router = createRouter({
   ],
 })
 
-router.beforeEach(to => {
+router.beforeEach(async to => {
   const auth = useAuthStore()
 
   // 公开页（登录）：已登录直接进问答，未登录放行
@@ -48,6 +48,18 @@ router.beforeEach(to => {
   // 其余页面必须登录，并记住原目标以便登录后回跳
   if (!auth.isLoggedIn) {
     return { path: '/login', query: { redirect: to.fullPath } }
+  }
+
+  // 新标签页只有会话 Cookie、没有用户缓存：先向后端补齐用户信息再判断角色/改密
+  if (!auth.user) {
+    try {
+      await auth.fetchMe()
+    } catch {
+      // token 失效时 http 层已清理登录态，下面统一回登录页
+    }
+    if (!auth.isLoggedIn) {
+      return { path: '/login', query: { redirect: to.fullPath } }
+    }
   }
 
   // 首登强制改密（/force-password 本身需要已登录）

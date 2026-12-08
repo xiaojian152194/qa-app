@@ -5,7 +5,8 @@
  * `{success:false, errorMsg}`，这里统一解包为业务数据并在失败时抛出 {@link HttpError}。
  */
 
-const TOKEN_KEY = 'gjswz-token'
+/** token Cookie 名（会话级） */
+const TOKEN_COOKIE = 'gjswz-token'
 
 /** 接口错误：status 为 HTTP 状态码（0 表示网络层失败），userMessage 为可直接展示的中文提示 */
 export class HttpError extends Error {
@@ -20,34 +21,47 @@ export class HttpError extends Error {
   }
 }
 
-function readLocal(key: string): string | null {
-  try {
-    // sessionStorage：关闭标签页/浏览器后自动失效，实现「关浏览器即退出登录」
-    return sessionStorage.getItem(key)
-  } catch {
-    return null
-  }
+/**
+ * token 存放位置：会话 Cookie（不设置 Max-Age / Expires）。
+ * - 浏览器关闭后自动失效 → 必须重新登录
+ * - 同一浏览器的多个标签页共享 → 新标签页免登录
+ * - 非浏览器环境（单元测试）退化为内存存储
+ */
+const memoryTokens = new Map<string, string>()
+
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined') return memoryTokens.get(name) ?? null
+  const prefix = `${name}=`
+  const hit = document.cookie.split('; ').find(part => part.startsWith(prefix))
+  if (!hit) return null
+  const value = decodeURIComponent(hit.slice(prefix.length))
+  return value || null
 }
 
-function writeLocal(key: string, value: string | null): void {
-  try {
-    if (value === null) sessionStorage.removeItem(key)
-    else sessionStorage.setItem(key, value)
-  } catch {
-    // 隐私模式 / 存储已满时忽略，登录态仅存内存
+function writeCookie(name: string, value: string | null): void {
+  if (typeof document === 'undefined') {
+    if (value === null) memoryTokens.delete(name)
+    else memoryTokens.set(name, value)
+    return
+  }
+  if (value === null) {
+    document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax`
+  } else {
+    // 不设置 Max-Age/Expires：会话 Cookie，关闭浏览器即清除
+    document.cookie = `${name}=${encodeURIComponent(value)}; Path=/; SameSite=Lax`
   }
 }
 
 export function getToken(): string | null {
-  return readLocal(TOKEN_KEY)
+  return readCookie(TOKEN_COOKIE)
 }
 
 export function setToken(token: string): void {
-  writeLocal(TOKEN_KEY, token)
+  writeCookie(TOKEN_COOKIE, token)
 }
 
 export function clearToken(): void {
-  writeLocal(TOKEN_KEY, null)
+  writeCookie(TOKEN_COOKIE, null)
 }
 
 function isOnLoginPage(): boolean {
