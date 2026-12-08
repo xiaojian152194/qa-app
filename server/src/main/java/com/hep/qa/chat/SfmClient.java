@@ -118,7 +118,12 @@ public class SfmClient {
                 control.detach(connection);
             }
             if (connection != null) {
-                connection.disconnect();
+                try {
+                    // abort 的守护线程可能已并发 close 同一连接；JDK 未保证线程安全，兜底吞掉
+                    connection.disconnect();
+                } catch (Throwable ignored) {
+                    log.debug("关闭 SFM 连接时忽略异常: {}", ignored.toString());
+                }
                 log.debug("SFM 流结束，耗时 {}ms", System.currentTimeMillis() - startedAt);
             }
         }
