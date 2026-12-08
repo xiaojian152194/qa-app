@@ -28,6 +28,11 @@ public class UserRepository {
             "id, username, display_name, password_hash, role_code, status, must_change_password, "
                     + "created_at, updated_at, last_login_at";
 
+    /** 列表列集：password_hash 用 NULL 占位，避免把哈希搬到内存，同时兼容行映射 */
+    private static final String SELECT_COLUMNS_LITE =
+            "id, username, display_name, NULL AS password_hash, role_code, status, must_change_password, "
+                    + "created_at, updated_at, last_login_at";
+
     private static final String INSERT_SQL =
             "INSERT INTO sys_user (username, display_name, password_hash, role_code, status, "
                     + "must_change_password, created_at, updated_at, last_login_at) "
@@ -142,7 +147,7 @@ public class UserRepository {
      * 分页查询，keyword 模糊匹配 username / display_name。
      */
     public List<UserEntity> page(String keyword, int offset, int size) {
-        StringBuilder sql = new StringBuilder("SELECT ").append(SELECT_COLUMNS).append(" FROM sys_user");
+        StringBuilder sql = new StringBuilder("SELECT ").append(SELECT_COLUMNS_LITE).append(" FROM sys_user");
         List<Object> args = new ArrayList<Object>();
         appendKeywordCondition(sql, args, keyword);
         sql.append(" ORDER BY id ASC LIMIT ? OFFSET ?");

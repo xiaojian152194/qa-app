@@ -24,6 +24,12 @@ public class QaRecordRepository {
                     + "model, prompt_tokens, completion_tokens, total_tokens, first_token_rt, "
                     + "tokens_per_sec, cost_ms, status, error_msg, created_at, finished_at";
 
+    /** 列表列集：citations_json 用 NULL 占位，避免分页时搬运 MEDIUMTEXT，同时兼容行映射 */
+    private static final String SELECT_COLUMNS_LITE =
+            "id, user_id, username, session_id, server_session_id, question, answer, NULL AS citations_json, "
+                    + "model, prompt_tokens, completion_tokens, total_tokens, first_token_rt, "
+                    + "tokens_per_sec, cost_ms, status, error_msg, created_at, finished_at";
+
     private final JdbcTemplate jdbcTemplate;
 
     public QaRecordRepository(JdbcTemplate jdbcTemplate) {
@@ -39,7 +45,7 @@ public class QaRecordRepository {
     public List<QaRecordEntity> page(Long userId, String keyword, String from, String to,
                                      int offset, int size) {
         List<Object> args = new ArrayList<Object>();
-        StringBuilder sql = new StringBuilder("SELECT ").append(SELECT_COLUMNS).append(" FROM qa_record");
+        StringBuilder sql = new StringBuilder("SELECT ").append(SELECT_COLUMNS_LITE).append(" FROM qa_record");
         appendConditions(sql, args, userId, keyword, from, to);
         sql.append(" ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?");
         args.add(size);

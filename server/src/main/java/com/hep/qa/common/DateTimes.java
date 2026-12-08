@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 
 /**
  * 统一时间格式（{@code yyyy-MM-dd HH:mm:ss}）。
@@ -14,7 +15,9 @@ public final class DateTimes {
 
     public static final String PATTERN = "yyyy-MM-dd HH:mm:ss";
 
-    public static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern(PATTERN);
+    /** STRICT + uuuu：拒绝 2020-02-30 这类不存在的日期，而不是静默滚动 */
+    public static final DateTimeFormatter FORMATTER =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withResolverStyle(ResolverStyle.STRICT);
 
     private DateTimes() {
     }
