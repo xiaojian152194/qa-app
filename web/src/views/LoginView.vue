@@ -180,7 +180,7 @@ function onCompositionEnd(): void {
   height: 100%;
   /* 满铺裁切，保证不留上下黑边；画面中心保持居中 */
   object-fit: cover;
-  object-position: center center;
+  object-position: 20% center;
 }
 
 .visual-mask {
