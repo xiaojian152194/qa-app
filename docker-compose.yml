@@ -46,7 +46,7 @@ services:
       SFM_WORKSPACE_CODE: ${SFM_WORKSPACE_CODE:-}
       APP_CHAT_READ_TIMEOUT_SECONDS: ${APP_CHAT_READ_TIMEOUT_SECONDS:-30}
     ports:
-      - "8080:8080"
+      - "8999:8999"
 
 volumes:
   mysql_data:

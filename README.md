@@ -6,7 +6,7 @@
 
 ```
 浏览器（Vue 3 单页应用）
-        │  HTTP :8080
+        │  HTTP :8999
         ▼
 Spring Boot 2.7（Java 8，单进程）
   ├─ 静态资源：内嵌前端 dist（SPA history fallback）
@@ -29,7 +29,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-打开 <http://localhost:8080> 即可使用。
+打开 <http://localhost:8999> 即可使用。
 
 - compose 项目名已固定为 `hep-qa`：仓库目录名含中文时，Compose 默认推导出的项目名会为空并报 `project name must not be empty`，显式指定后不受目录名影响。
 - 首次构建会拉取 Node / Maven / JDK 基础镜像并下载依赖，耗时数分钟。
@@ -52,7 +52,7 @@ MySQL 数据保存在 compose 命名卷 `mysql_data`（因项目名固定为 `he
 
 1. `node:20-alpine` 构建前端（`pnpm build`）；
 2. `maven:3.9-eclipse-temurin-8` 把前端 `dist/` 复制进 `server/src/main/resources/static/` 并打包 fat jar；
-3. `eclipse-temurin:8-jre` 仅复制 jar 运行，`EXPOSE 8080`。
+3. `eclipse-temurin:8-jre` 仅复制 jar 运行，`EXPOSE 8999`。
 
 ## 本地开发
 
@@ -63,17 +63,17 @@ MySQL 数据保存在 compose 命名卷 `mysql_data`（因项目名固定为 `he
 cp .env.example .env
 docker compose up -d mysql
 
-# 1. 后端 8080（默认连 localhost:3306/hep_qa，账号 hep_qa/hep_qa）
+# 1. 后端 8999（默认连 localhost:3306/hep_qa，账号 hep_qa/hep_qa）
 cd server
 mvn spring-boot:run
 
-# 2. 前端 5173（Vite 把 /api 代理到 http://localhost:8080）
+# 2. 前端 5173（Vite 把 /api 代理到 http://localhost:8999）
 cd web
 pnpm install
 pnpm dev
 ```
 
-浏览器打开 <http://localhost:5173>。开发态需要同时启动后端（8080）与 `pnpm dev`；登录、问答、知识库等接口全部由后端处理。
+浏览器打开 <http://localhost:5173>。开发态需要同时启动后端（8999）与 `pnpm dev`；登录、问答、知识库等接口全部由后端处理。
 
 也可以把前端产物并入 jar，单进程运行：
 
@@ -85,7 +85,7 @@ mvn -DskipTests package
 java -jar target/qa-server-1.0.0.jar
 ```
 
-然后访问 <http://localhost:8080>。
+然后访问 <http://localhost:8999>。
 
 ## 环境变量
 
@@ -147,7 +147,7 @@ web/
 │   └── main.ts
 ├── scripts/
 │   └── copy-dist.mjs   # 把 dist/ 复制到后端 static/
-├── vite.config.ts      # 开发代理 /api → http://localhost:8080
+├── vite.config.ts      # 开发代理 /api → http://localhost:8999
 └── package.json
 server/
 ├── src/main/java/com/hep/qa/   # 鉴权、用户/记录管理、SFM 代理
@@ -159,7 +159,7 @@ server/
 
 | 命令 | 说明 |
 | --- | --- |
-| `pnpm dev` | 启动开发服务器（需后端 8080） |
+| `pnpm dev` | 启动开发服务器（需后端 8999） |
 | `pnpm build` | 类型检查 + 生产构建（仅前端 `dist/`） |
 | `pnpm build:server` | 生产构建并复制产物到后端静态目录，供打包 jar |
 | `pnpm test` | 运行 Vitest 单元测试 |
@@ -183,7 +183,7 @@ server/
 - 更新前端后重建镜像即可：`docker compose up -d --build`；如直接部署 jar，则先 `pnpm build:server` 再 `mvn -DskipTests package`。
 - `web/dist/`、`server/src/main/resources/static/`、`server/target/`、`.env` 均为构建/本地文件，已被 `.gitignore` 忽略，不要提交。
 - 数据备份请备份 MySQL 数据卷：`docker run --rm -v hep-qa_mysql_data:/data -v <宿主机备份目录>:/backup alpine tar czf /backup/mysql-data.tar.gz -C /data .`；删除卷会清空所有用户与记录。
-- 服务健康检查：`GET http://localhost:8080/api/health`。
+- 服务健康检查：`GET http://localhost:8999/api/health`。
 
 ## 已知限制
 

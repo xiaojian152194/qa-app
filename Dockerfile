@@ -24,5 +24,5 @@ FROM eclipse-temurin:8-jre
 WORKDIR /app
 COPY --from=server-build /app/server/target/qa-server-*.jar /app/app.jar
 ENV TZ=Asia/Shanghai
-EXPOSE 8080
+EXPOSE 8999
 ENTRYPOINT ["java","-jar","/app/app.jar"]

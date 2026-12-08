@@ -7,7 +7,7 @@ export default defineConfig({
     // 开发态统一由后端托管 /api（SFM 密钥只存在于后端）
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: 'http://localhost:8999',
         changeOrigin: true,
       },
     },
