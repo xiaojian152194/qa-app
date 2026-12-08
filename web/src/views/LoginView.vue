@@ -18,8 +18,14 @@ const composing = ref(false)
 /** 登录成功后只接受站内地址，避免 redirect 参数被用作开放重定向 */
 function safeRedirect(target: string): string {
   if (!target.startsWith('/') || target.startsWith('//')) return '/chat'
-  if (target.startsWith('/login')) return '/chat'
-  return target
+  try {
+    const base = typeof window === 'undefined' ? 'http://localhost' : window.location.origin
+    // 精确比较 pathname，避免 /login-records 这类前缀相同的路由被误判
+    if (new URL(target, base).pathname === '/login') return '/chat'
+    return target
+  } catch {
+    return '/chat'
+  }
 }
 
 function currentRedirect(): string {

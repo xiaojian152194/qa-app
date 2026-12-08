@@ -190,4 +190,18 @@ describe('useAuthStore', () => {
       displayName: '张老师（新）',
     })
   })
+
+  it('markMustChangePassword 置位并持久化（403 自愈）', async () => {
+    mockRequest.mockResolvedValueOnce({ token: 'jwt-token', user: adminUser })
+    const store = useAuthStore()
+    await store.login('admin', 'secret')
+    expect(store.mustChangePassword).toBe(false)
+
+    store.markMustChangePassword()
+
+    expect(store.mustChangePassword).toBe(true)
+    expect(JSON.parse(localStorage.getItem('gjswz-user') ?? '')).toMatchObject({
+      mustChangePassword: true,
+    })
+  })
 })

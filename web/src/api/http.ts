@@ -63,6 +63,29 @@ export function handleUnauthorized(): void {
   window.location.href = '/login'
 }
 
+/** 后端 403 的强制改密提示文案特征 */
+function isForcePasswordMessage(message: string): boolean {
+  return message.includes('修改初始密码')
+}
+
+/**
+ * 403「请先修改初始密码」自愈：标记 store 中的 mustChangePassword 并跳到改密页，
+ * 避免用户卡在报错页 / 反复重试。动态 import 避免 http -> store/router 的循环依赖。
+ */
+export async function handleForcePasswordRequired(): Promise<void> {
+  if (typeof window === 'undefined') return
+  try {
+    const { useAuthStore } = await import('../stores/auth')
+    useAuthStore().markMustChangePassword()
+    const { router } = await import('../router')
+    if (router.currentRoute.value.path !== '/force-password') {
+      await router.replace('/force-password')
+    }
+  } catch {
+    // 自愈失败不阻塞原始错误抛出
+  }
+}
+
 export interface RequestOptions {
   method?: string
   /** 对象会序列化为 JSON；字符串原样发送 */
@@ -137,6 +160,10 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   }
 
   if (!resp.ok) {
+    // 403 且为「请先修改初始密码」：本地置位并跳改密页，再抛错供调用方展示
+    if (resp.status === 403 && isForcePasswordMessage(message)) {
+      await handleForcePasswordRequired()
+    }
     throw new HttpError(resp.status, message || `请求失败（HTTP ${resp.status}）`)
   }
 

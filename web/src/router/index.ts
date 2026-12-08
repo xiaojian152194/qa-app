@@ -13,7 +13,7 @@ export const router = createRouter({
     { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
     { path: '/force-password', name: 'force-password', component: ForcePasswordView },
     { path: '/chat', name: 'chat', component: ChatView },
-    { path: '/kb', name: 'kb', component: KbListView },
+    { path: '/kb', name: 'kb', component: KbListView, meta: { admin: true, title: '知识库' } },
     // Task 6 会替换为真实页面，先占位保证路由与角色守卫可用
     {
       path: '/users',

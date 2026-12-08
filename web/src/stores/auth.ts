@@ -116,6 +116,21 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = readStoredUser()
   }
 
+  /**
+   * 后端 403「请先修改初始密码」时本地自愈：把当前用户标记为待改密并持久化，
+   * 让路由守卫立即生效（user 丢失时先从 localStorage 兜底恢复）。
+   */
+  function markMustChangePassword(): void {
+    if (!token.value) {
+      const saved = getToken()
+      if (saved) token.value = saved
+    }
+    if (!user.value) user.value = readStoredUser()
+    if (!user.value) return
+    user.value = { ...user.value, mustChangePassword: true }
+    writeStoredUser(user.value)
+  }
+
   return {
     token,
     user,
@@ -127,5 +142,6 @@ export const useAuthStore = defineStore('auth', () => {
     fetchMe,
     changePassword,
     restore,
+    markMustChangePassword,
   }
 })

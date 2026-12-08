@@ -1,5 +1,5 @@
 import { ApiError, StallError } from './errors'
-import { getToken, handleUnauthorized } from './http'
+import { getToken, handleForcePasswordRequired, handleUnauthorized } from './http'
 import { pickBizCode } from './kb'
 import { createSseParser } from './sseParser'
 import type { AdvancedConfig, SseMessage } from './types'
@@ -19,6 +19,16 @@ export interface StreamHandlers {
 
 const STALL_TIMEOUT_MS = 30_000
 const MAX_429_RETRIES = 1
+
+/** 从后端错误响应里提取可直接展示的 errorMsg */
+function extractErrorMessage(body: unknown): string {
+  if (body && typeof body === 'object') {
+    const record = body as Record<string, unknown>
+    if (typeof record.errorMsg === 'string') return record.errorMsg
+    if (typeof record.message === 'string') return record.message
+  }
+  return ''
+}
 
 async function readStream(resp: Response, onMessage: (m: SseMessage) => void, stall: { poke: () => void }) {
   if (!resp.body) throw new ApiError(resp.status, 'INTERNAL_ERROR', 'empty body')
@@ -110,7 +120,12 @@ export async function streamCompletion(opts: StreamOptions, handlers: StreamHand
         // 登录态失效：清 token 回登录页（handleUnauthorized 内部避免重复跳转）
         if (resp.status === 401) handleUnauthorized()
         const body = await resp.json().catch(() => null)
-        throw new ApiError(resp.status, pickBizCode(body))
+        const errorMsg = extractErrorMessage(body)
+        // 403 强制改密：本地自愈并跳改密页
+        if (resp.status === 403 && errorMsg.includes('修改初始密码')) {
+          await handleForcePasswordRequired()
+        }
+        throw new ApiError(resp.status, pickBizCode(body), errorMsg || undefined, errorMsg || undefined)
       }
       await readStream(resp, handlers.onMessage, stall)
       return

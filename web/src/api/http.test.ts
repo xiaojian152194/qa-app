@@ -115,6 +115,17 @@ describe('http request', () => {
     expect((error as HttpError).userMessage).toBe('业务失败')
   })
 
+  it('403 强制改密提示直接作为 userMessage 抛出', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ success: false, errorMsg: '请先修改初始密码' }, 403),
+    )
+
+    const error = await request('/api/users').catch((e: unknown) => e)
+
+    expect((error as HttpError).status).toBe(403)
+    expect((error as HttpError).userMessage).toBe('请先修改初始密码')
+  })
+
   it('getToken / setToken / clearToken 读写 localStorage', () => {
     clearToken()
     expect(getToken()).toBeNull()

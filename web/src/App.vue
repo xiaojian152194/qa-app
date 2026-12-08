@@ -63,10 +63,18 @@ function onUserMenuClick(info: MenuInfo): void {
 }
 
 onMounted(() => {
-  // localStorage 里只有 token（user 丢失 / 被清）时补一次当前用户
-  if (auth.isLoggedIn && !auth.user) {
-    void auth.fetchMe().catch(() => {})
-  }
+  if (!auth.isLoggedIn) return
+  // 已登录时每次挂载同步一次当前用户：被降级 / 禁用 / 重置密码 / 角色变更可即时生效
+  void (async () => {
+    try {
+      const me = await auth.fetchMe()
+      if (me.mustChangePassword && route.path !== '/force-password') {
+        await router.replace('/force-password')
+      }
+    } catch {
+      // 401 已由 http 层统一清 token 跳登录，其余错误静默，不阻塞页面
+    }
+  })()
 })
 </script>
 

@@ -1,5 +1,5 @@
 import { ApiError } from './errors'
-import { getToken, handleUnauthorized } from './http'
+import { getToken, handleForcePasswordRequired, handleUnauthorized } from './http'
 import type { ApiEnvelope, KbListData } from './types'
 
 /** 从响应体里尽力提取业务错误码/网关提示信息 */
@@ -25,17 +25,27 @@ export async function fetchKbList(pageIndex: number, pageSize: number): Promise<
     body: JSON.stringify({ pageIndex, pageSize }),
   })
   const body = (await resp.json().catch(() => null)) as ApiEnvelope<KbListData> | null
+  // 后端统一错误结构里的 errorMsg 优先作为展示文案，config 映射仅兜底
+  const errorMsg = typeof body?.errorMsg === 'string' ? body.errorMsg : ''
   if (resp.status === 401) {
     // 登录态失效：清 token 回登录页
     handleUnauthorized()
-    throw new ApiError(401, 'AUTH_FAILED', body?.errorMsg ?? undefined)
+    throw new ApiError(401, 'AUTH_FAILED', errorMsg || undefined, errorMsg || undefined)
   }
   if (!resp.ok) {
-    // 401/403 等后端错误原样透出（403 通常为角色不足）
-    throw new ApiError(resp.status, pickBizCode(body), body?.errorMsg ?? undefined)
+    // 403 强制改密：本地自愈并跳改密页；其余 401/403 等错误原样透出
+    if (resp.status === 403 && errorMsg.includes('修改初始密码')) {
+      await handleForcePasswordRequired()
+    }
+    throw new ApiError(resp.status, pickBizCode(body), errorMsg || undefined, errorMsg || undefined)
   }
   if (!body || !body.success || !body.data) {
-    throw new ApiError(resp.status, body?.errorMsg ? pickBizCode(body) : 'INTERNAL_ERROR', body?.errorMsg)
+    throw new ApiError(
+      resp.status,
+      body?.errorMsg ? pickBizCode(body) : 'INTERNAL_ERROR',
+      errorMsg || undefined,
+      errorMsg || undefined,
+    )
   }
   return body.data
 }
