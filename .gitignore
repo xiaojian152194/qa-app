@@ -12,5 +12,8 @@ dist/
 # 后端 Maven 构建产物
 server/target/
 
+# 前端构建产物复制到后端静态目录（由 pnpm build:server 生成，不入库）
+server/src/main/resources/static/
+
 # Office 临时文件
 ~$*

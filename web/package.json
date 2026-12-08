@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit -p tsconfig.json && vite build",
+    "build:server": "vite build && node scripts/copy-dist.mjs",
     "test": "vitest run"
   },
   "dependencies": {
