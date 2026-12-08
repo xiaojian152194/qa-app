@@ -33,9 +33,7 @@ function onSend(text: string) {
 }
 
 function onRetry() {
-  const msgs = store.activeSession?.messages ?? []
-  const lastUser = [...msgs].reverse().find(m => m.role === 'user')
-  if (lastUser) store.send(lastUser.content)
+  store.retry()
 }
 </script>
 

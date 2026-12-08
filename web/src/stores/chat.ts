@@ -220,6 +220,42 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** 原位重试上一条失败的回答（复用上一条 user 问题，不重复追加提问） */
+  async function retry() {
+    if (streaming.value) return
+    const sess = activeSession.value
+    if (!sess) return
+    const last = sess.messages[sess.messages.length - 1]
+    if (!last || last.role !== 'assistant' || last.status !== 'error') return
+    const lastUser = [...sess.messages].reverse().find(x => x.role === 'user')
+    if (!lastUser) return
+
+    // 复用上一条 assistant 占位，原地重新流式
+    last.content = ''
+    last.stages = []
+    last.citations = []
+    last.statistics = undefined
+    last.error = undefined
+    last.incremental = undefined
+    last.status = 'streaming'
+    streaming.value = true
+    abortController = new AbortController()
+    try {
+      await streamCompletion(
+        {
+          content: lastUser.content,
+          sessionId: sess.serverSessionId,
+          advancedConfig: DEFAULT_ADVANCED_CONFIG,
+          signal: abortController.signal,
+        },
+        { onMessage: raw => onSseMessage(last, raw) },
+      )
+      finishAssistantMessage(last)
+    } catch (e) {
+      failAssistantMessage(last, e)
+    }
+  }
+
   /** 停止生成（中止当前流） */
   function stop() {
     abortController?.abort()
@@ -239,6 +275,7 @@ export const useChatStore = defineStore('chat', () => {
     finishAssistantMessage,
     loadFromStorage,
     send,
+    retry,
     stop,
   }
 })

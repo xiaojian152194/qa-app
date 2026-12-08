@@ -1,12 +1,13 @@
 import { ApiError } from './errors'
 import type { ApiEnvelope, KbListData } from './types'
 
-/** 从响应体里尽力提取业务错误码 */
+/** 从响应体里尽力提取业务错误码/网关提示信息 */
 function pickBizCode(body: unknown): string {
   if (body && typeof body === 'object') {
     const b = body as Record<string, unknown>
-    if (typeof b.errorCode === 'string') return b.errorCode
-    if (typeof b.code === 'string') return b.code
+    if (typeof b.errorCode === 'string' && b.errorCode) return b.errorCode
+    if (typeof b.code === 'string' && b.code) return b.code
+    if (typeof b.message === 'string' && b.message) return b.message
     if (typeof b.errorMsg === 'string' && b.errorMsg) return b.errorMsg
   }
   return ''

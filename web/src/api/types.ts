@@ -98,6 +98,7 @@ export type SseMessageType =
   | 'search_citations'
   | 'doc_citations'
   | 'text_citations'
+  | 'text'
   | 'statistics'
   | 'error'
   | string

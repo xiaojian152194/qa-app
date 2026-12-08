@@ -57,8 +57,8 @@ src/
 ## 4. 鉴权与代理
 
 - `.env.local`（加入 .gitignore）存放：
-  - `SFM_APP_KEY=REDACTED_API_KEY`（Bearer Token）
-  - `SFM_APP_CODE=REDACTED_APP_CODE`
+  - `SFM_APP_KEY=<真实 API Key，勿提交>`
+  - `SFM_APP_CODE=<真实 appCode，勿提交>`
   - `SFM_WORKSPACE_CODE`（接口一 kb/list 必填请求头，真实值需用户提供，未提供前知识库页无法联通）
 - Vite dev server 配置 proxy：`/api` → `https://ai-yuliao.hep.com.cn`，在 `configure` 钩子中用 `proxyReq.setHeader` 注入 `Authorization: Bearer …`；`/api/chat` 前缀额外注入 `appCode` 头；`/api/kb` 前缀额外注入 `x-sfm-workspacecode` 头。
 - 密钥不进入浏览器产物；前端代码只请求同源相对路径。
