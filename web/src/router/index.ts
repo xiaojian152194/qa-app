@@ -1,12 +1,63 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
+import AdminPlaceholder from '../views/AdminPlaceholder.vue'
 import ChatView from '../views/ChatView.vue'
+import ForcePasswordView from '../views/ForcePasswordView.vue'
 import KbListView from '../views/KbListView.vue'
+import LoginView from '../views/LoginView.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', redirect: '/chat' },
+    { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
+    { path: '/force-password', name: 'force-password', component: ForcePasswordView },
     { path: '/chat', name: 'chat', component: ChatView },
     { path: '/kb', name: 'kb', component: KbListView },
+    // Task 6 会替换为真实页面，先占位保证路由与角色守卫可用
+    {
+      path: '/users',
+      name: 'users',
+      component: AdminPlaceholder,
+      meta: { admin: true, title: '用户管理' },
+    },
+    {
+      path: '/qa-records',
+      name: 'qa-records',
+      component: AdminPlaceholder,
+      meta: { admin: true, title: '问答记录' },
+    },
+    {
+      path: '/login-records',
+      name: 'login-records',
+      component: AdminPlaceholder,
+      meta: { admin: true, title: '登录记录' },
+    },
   ],
+})
+
+router.beforeEach(to => {
+  const auth = useAuthStore()
+
+  // 公开页（登录）：已登录直接进问答，未登录放行
+  if (to.meta.public) {
+    return auth.isLoggedIn ? '/chat' : true
+  }
+
+  // 其余页面必须登录，并记住原目标以便登录后回跳
+  if (!auth.isLoggedIn) {
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+
+  // 首登强制改密（/force-password 本身需要已登录）
+  if (auth.mustChangePassword && to.path !== '/force-password') {
+    return '/force-password'
+  }
+
+  // 管理页面仅 admin 可进
+  if (to.meta.admin && !auth.isAdmin) {
+    return '/chat'
+  }
+
+  return true
 })

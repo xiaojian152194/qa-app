@@ -1,4 +1,5 @@
 import { ApiError, StallError } from './errors'
+import { getToken, handleUnauthorized } from './http'
 import { pickBizCode } from './kb'
 import { createSseParser } from './sseParser'
 import type { AdvancedConfig, SseMessage } from './types'
@@ -56,11 +57,13 @@ async function readStream(resp: Response, onMessage: (m: SseMessage) => void, st
 }
 
 async function requestOnce(opts: StreamOptions, headers: Record<string, string>): Promise<Response> {
-  return fetch('/api/chat/v2/completions', {
+  const token = getToken()
+  return fetch('/api/chat/completions', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(opts.sessionId ? { 'x-session-id': opts.sessionId } : {}),
       ...headers,
     },
@@ -104,6 +107,8 @@ export async function streamCompletion(opts: StreamOptions, handlers: StreamHand
         continue
       }
       if (!resp.ok) {
+        // 登录态失效：清 token 回登录页（handleUnauthorized 内部避免重复跳转）
+        if (resp.status === 401) handleUnauthorized()
         const body = await resp.json().catch(() => null)
         throw new ApiError(resp.status, pickBizCode(body))
       }
