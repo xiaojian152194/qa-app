@@ -26,6 +26,12 @@ export interface ApiEnvelope<T> {
   data: T | null
 }
 
+/** ── 分页结构（后端 PageResult：total + 当前页 list） ── */
+export interface PageData<T> {
+  total: number
+  list: T[]
+}
+
 /** ── 接口二：RAG 问答请求体 ── */
 export interface ChatRequestMessage {
   role: 'user'

@@ -1,10 +1,12 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import AdminPlaceholder from '../views/AdminPlaceholder.vue'
 import ChatView from '../views/ChatView.vue'
 import ForcePasswordView from '../views/ForcePasswordView.vue'
 import KbListView from '../views/KbListView.vue'
+import LoginRecordsView from '../views/LoginRecordsView.vue'
 import LoginView from '../views/LoginView.vue'
+import QaRecordsView from '../views/QaRecordsView.vue'
+import UsersView from '../views/UsersView.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -14,23 +16,22 @@ export const router = createRouter({
     { path: '/force-password', name: 'force-password', component: ForcePasswordView },
     { path: '/chat', name: 'chat', component: ChatView },
     { path: '/kb', name: 'kb', component: KbListView, meta: { admin: true, title: '知识库' } },
-    // Task 6 会替换为真实页面，先占位保证路由与角色守卫可用
     {
       path: '/users',
       name: 'users',
-      component: AdminPlaceholder,
+      component: UsersView,
       meta: { admin: true, title: '用户管理' },
     },
     {
       path: '/qa-records',
       name: 'qa-records',
-      component: AdminPlaceholder,
+      component: QaRecordsView,
       meta: { admin: true, title: '问答记录' },
     },
     {
       path: '/login-records',
       name: 'login-records',
-      component: AdminPlaceholder,
+      component: LoginRecordsView,
       meta: { admin: true, title: '登录记录' },
     },
   ],
