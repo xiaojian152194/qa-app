@@ -23,6 +23,8 @@ export interface ChatMessage {
   statistics?: NormalizedStatistics
   status: 'streaming' | 'done' | 'error'
   error?: string
+  /** 已收到增量 token（type:"text"），用于避免 text_citations 全文重复累加 */
+  incremental?: boolean
 }
 
 export interface ChatSession {
@@ -138,8 +140,18 @@ export const useChatStore = defineStore('chat', () => {
       case 'progress':
         if (typeof f.progress === 'string' && f.progress) m.stages.push(f.progress)
         break
+      case 'text':
+        // 实际接口的增量 token 块（未列于文档 §4.10）：message.content 逐块追加
+        if (msg.content) {
+          m.content += msg.content
+          m.incremental = true
+        }
+        break
       case 'text_citations':
-        for (const t of f.text_citations ?? []) m.content += t.text ?? ''
+        // 全文块；若已走 text 增量则跳过，避免重复累加
+        if (!m.incremental) {
+          for (const t of f.text_citations ?? []) m.content += t.text ?? ''
+        }
         break
       case 'doc_citations':
         m.citations = f.doc_citations ?? []

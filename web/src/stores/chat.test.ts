@@ -98,6 +98,39 @@ describe('useChatStore', () => {
     expect(m.statistics?.firstTokenRt).toBe(500)
   })
 
+  it('text 增量 token 累加，text_citations 全文不重复累加', () => {
+    const s = useChatStore()
+    s.createSession()
+    s.appendUserMessage('问题')
+    const m = s.startAssistantMessage()
+
+    s.onSseMessage(m, {
+      id: 'sess-abc',
+      index: 1,
+      finish: false,
+      status_code: 'SUCCESS',
+      message: { role: 'assistant', type: 'text', action_id: '', features: {}, content: '香料' },
+    } as never)
+    s.onSseMessage(m, {
+      id: 'sess-abc',
+      index: 2,
+      finish: false,
+      status_code: 'SUCCESS',
+      message: { role: 'assistant', type: 'text', action_id: '', features: {}, content: '植物' },
+    } as never)
+    expect(m.content).toBe('香料植物')
+
+    // 后续 text_citations 是全文，不应重复累加
+    s.onSseMessage(m, {
+      id: 'sess-abc',
+      index: 3,
+      finish: false,
+      status_code: 'SUCCESS',
+      message: { role: 'assistant', type: 'text_citations', action_id: '', features: { text_citations: [{ query: '', text: '香料植物' }] }, content: '' },
+    } as never)
+    expect(m.content).toBe('香料植物')
+  })
+
   it('finishAssistantMessage 落库到 localStorage', () => {
     const s = useChatStore()
     s.createSession()
