@@ -1,0 +1,27 @@
+server:
+  port: 8080
+spring:
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:hep_qa}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USER:hep_qa}
+    password: ${DB_PASSWORD:hep_qa}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+      continue-on-error: false
+  jackson:
+    default-property-inclusion: non_null
+app:
+  jwt:
+    secret: ${APP_JWT_SECRET:change-me-in-production-please-32chars}
+    expire-hours: ${APP_JWT_EXPIRE_HOURS:8}
+  init-admin:
+    username: ${APP_INIT_ADMIN_USERNAME:admin@inspur.com}
+    password: ${APP_INIT_ADMIN_PASSWORD:inspur@inspur.com}
+  sfm:
+    base-url: ${SFM_BASE_URL:https://ai-yuliao.hep.com.cn}
+    app-key: ${SFM_APP_KEY:}
+    app-code: ${SFM_APP_CODE:}
+    workspace-code: ${SFM_WORKSPACE_CODE:}
