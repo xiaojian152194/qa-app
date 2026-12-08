@@ -21,6 +21,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * SFM 问答代理：鉴权 → 校验 → 建 pending 记录 → 后台流式透传并落库。
@@ -73,6 +74,10 @@ public class ChatProxyController {
         if (!sfmProperties.isConfigured()) {
             throw new ApiException(500, "SFM 服务尚未配置");
         }
+        // body 的 session_id 优先于 header x-session-id
+        String bodySessionId = request.getSessionId();
+        String resolvedSessionId = normalizeSessionId(
+                bodySessionId != null && !bodySessionId.trim().isEmpty() ? bodySessionId : sessionId);
         request.setStream(Boolean.TRUE);
         String requestJson;
         try {
@@ -83,16 +88,27 @@ public class ChatProxyController {
 
         // 3. 先落 pending 记录拿到 id
         long recordId = chatRecordService.begin(
-                user.getId(), user.getUsername(), normalizeSessionId(sessionId), question);
+                user.getId(), user.getUsername(), resolvedSessionId, question);
 
-        // 4. 异步连接 SFM 并逐条写回
+        // 4. 异步连接 SFM 并逐条写回；客户端断开时通过 StreamControl 主动结束阻塞读
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+        SfmClient.StreamControl control = new SfmClient.StreamControl();
+        emitter.onCompletion(control::abort);
+        emitter.onTimeout(() -> {
+            control.abort();
+            completeQuietly(emitter);
+        });
+        emitter.onError(ex -> control.abort());
+
         long startMs = System.currentTimeMillis();
         ChatStreamState state = new ChatStreamState();
         try {
-            sfmExecutor.execute(() -> stream(recordId, emitter, state, requestJson, startMs));
-        } catch (RuntimeException ex) {
-            failQuietly(recordId, state, "问答服务繁忙", "error", startMs);
+            sfmExecutor.execute(() -> stream(recordId, emitter, control, state,
+                    requestJson, resolvedSessionId, startMs));
+        } catch (RejectedExecutionException ex) {
+            log.warn("问答线程池已满，记录 {} 标记 error", recordId);
+            control.abort();
+            failQuietly(recordId, state, "服务繁忙", "error", startMs);
             throw new ApiException(503, "问答服务繁忙，请稍后重试");
         }
         return emitter;
@@ -101,10 +117,10 @@ public class ChatProxyController {
     /**
      * 后台线程：读取 SFM 流 → 原样转发 → 累积结果 → 更新记录。
      */
-    private void stream(long recordId, SseEmitter emitter, ChatStreamState state,
-                        String requestJson, long startMs) {
+    private void stream(long recordId, SseEmitter emitter, SfmClient.StreamControl control,
+                        ChatStreamState state, String requestJson, String sessionId, long startMs) {
         try {
-            sfmClient.streamChat(requestJson, json -> {
+            sfmClient.streamChat(requestJson, sessionId, control, json -> {
                 // 先转发给前端，保证前端收到的帧与 SFM 完全一致
                 emitter.send(SseEmitter.event().data(json));
                 JsonNode node;
@@ -120,26 +136,34 @@ public class ChatProxyController {
             if (state.getErrorMessage() != null) {
                 log.warn("SFM 问答返回错误，记录 {}：{}", recordId, state.getErrorMessage());
                 failQuietly(recordId, state, state.getErrorMessage(), "error", startMs);
-                emitter.complete();
+                completeQuietly(emitter);
+                return;
+            }
+            // EOF 但没有 finish=true：不能当作成功
+            if (!state.isFinished()) {
+                log.warn("SFM 流意外结束（无 finish），记录 {} 标记 error", recordId);
+                failQuietly(recordId, state, "SFM 流意外结束", "error", startMs);
+                completeQuietly(emitter);
                 return;
             }
 
             chatRecordService.finish(recordId, state.getServerSessionId(), state.getAnswer(),
                     state.getCitationsJson(), state.getStatistics(), startMs);
-            emitter.complete();
+            completeQuietly(emitter);
         } catch (SfmClient.ClientDisconnectedException ex) {
             log.info("问答客户端断开，记录 {} 标记 stopped", recordId);
             failQuietly(recordId, state, "客户端断开", "stopped", startMs);
-            emitter.complete();
+            // 客户端已断开时 complete 可能抛 IllegalStateException，不能让它把状态覆盖为 error
+            completeQuietly(emitter);
         } catch (SfmClient.SfmException ex) {
             log.warn("SFM 问答流失败，记录 {}：{}", recordId, ex.getMessage());
             failQuietly(recordId, state, ex.getMessage(), "error", startMs);
-            emitter.completeWithError(ex);
+            completeWithErrorQuietly(emitter, ex);
         } catch (Exception ex) {
             log.error("问答流处理异常，记录 {}", recordId, ex);
             failQuietly(recordId, state, ex.getMessage() == null ? "服务端异常" : ex.getMessage(),
                     "error", startMs);
-            emitter.completeWithError(ex);
+            completeWithErrorQuietly(emitter, ex);
         }
     }
 
@@ -150,9 +174,25 @@ public class ChatProxyController {
                              String status, long startMs) {
         try {
             chatRecordService.fail(recordId, state.getServerSessionId(), state.getAnswer(),
-                    errorMessage, status, startMs);
+                    state.getCitationsJson(), state.getStatistics(), errorMessage, status, startMs);
         } catch (Exception ex) {
             log.error("更新问答记录 {} 为 {} 失败", recordId, status, ex);
+        }
+    }
+
+    private static void completeQuietly(SseEmitter emitter) {
+        try {
+            emitter.complete();
+        } catch (Exception ex) {
+            log.debug("结束 SSE 失败（客户端可能已断开）：{}", ex.getMessage());
+        }
+    }
+
+    private static void completeWithErrorQuietly(SseEmitter emitter, Throwable cause) {
+        try {
+            emitter.completeWithError(cause);
+        } catch (Exception ex) {
+            log.debug("异常结束 SSE 失败（客户端可能已断开）：{}", ex.getMessage());
         }
     }
 

@@ -26,3 +26,5 @@ app:
     app-key: ${SFM_APP_KEY:}
     app-code: ${SFM_APP_CODE:}
     workspace-code: ${SFM_WORKSPACE_CODE:}
+  chat:
+    concurrency: ${APP_CHAT_CONCURRENCY:8}

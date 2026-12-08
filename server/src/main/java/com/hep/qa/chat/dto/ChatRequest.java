@@ -14,6 +14,10 @@ public class ChatRequest {
 
     private Boolean stream;
 
+    /** 可选的会话 id（兼容前端放在 body 的写法；header x-session-id 优先被 body 覆盖）。 */
+    @JsonProperty("session_id")
+    private String sessionId;
+
     /** 前端高级配置，后端不解读，原样透传。 */
     @JsonProperty("advanced_config")
     private Map<String, Object> advancedConfig;
@@ -32,6 +36,14 @@ public class ChatRequest {
 
     public void setStream(Boolean stream) {
         this.stream = stream;
+    }
+
+    public String getSessionId() {
+        return sessionId;
+    }
+
+    public void setSessionId(String sessionId) {
+        this.sessionId = sessionId;
     }
 
     public Map<String, Object> getAdvancedConfig() {

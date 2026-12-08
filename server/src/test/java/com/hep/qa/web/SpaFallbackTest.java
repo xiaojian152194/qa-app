@@ -31,7 +31,19 @@ class SpaFallbackTest {
                 .andExpect(status().isOk())
                 .andExpect(forwardedUrl("/index.html"));
 
+        mockMvc.perform(get("/login"))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+
+        mockMvc.perform(get("/chat"))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+
         mockMvc.perform(get("/qa-records/123"))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+
+        mockMvc.perform(get("/a/b/c"))
                 .andExpect(status().isOk())
                 .andExpect(forwardedUrl("/index.html"));
     }

@@ -14,6 +14,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * SFM 流式问答网关客户端（HttpURLConnection 实现，兼容 Java 8）。
@@ -44,14 +46,22 @@ public class SfmClient {
     /**
      * 发起流式请求并逐条回调。方法在调用线程中同步阻塞，直到流结束或回调返回 false。
      *
+     * @param requestJson   透传给 SFM 的请求体
+     * @param sessionId     前端本地会话 id（非空时作为 x-session-id 转发）
+     * @param control       连接控制句柄：客户端断开时由回调 abort，以便尽快结束阻塞读
+     * @param handler       SSE 数据处理回调
      * @throws SfmException               连接 / 读取 / 网关非 2xx 错误
-     * @throws ClientDisconnectedException 回调（向前端写 SSE）时客户端已断开
+     * @throws ClientDisconnectedException 客户端断开（写 SSE 失败或被主动 abort）
      */
-    public void streamChat(String requestJson, DataHandler handler) {
+    public void streamChat(String requestJson, String sessionId, StreamControl control,
+                           DataHandler handler) {
         HttpURLConnection connection = null;
         long startedAt = System.currentTimeMillis();
         try {
-            connection = openConnection(requestJson);
+            connection = openConnection(requestJson, sessionId, control);
+            if (control != null && control.isAborted()) {
+                throw new ClientDisconnectedException(null);
+            }
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) {
                 throw new SfmException("SFM 服务返回 HTTP " + status + readErrorBody(connection));
@@ -60,6 +70,9 @@ public class SfmClient {
                     new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+                    if (control != null && control.isAborted()) {
+                        throw new ClientDisconnectedException(null);
+                    }
                     String data = extractData(line);
                     if (data == null) {
                         continue;
@@ -79,8 +92,15 @@ public class SfmClient {
         } catch (SfmException | ClientDisconnectedException ex) {
             throw ex;
         } catch (IOException ex) {
+            // 主动断连会关闭底层 socket，这里按客户端断开处理，而不是误报 SFM 错误
+            if (control != null && control.isAborted()) {
+                throw new ClientDisconnectedException(ex);
+            }
             throw new SfmException("SFM 连接异常：" + ex.getMessage(), ex);
         } finally {
+            if (control != null && connection != null) {
+                control.detach(connection);
+            }
             if (connection != null) {
                 connection.disconnect();
                 log.debug("SFM 流结束，耗时 {}ms", System.currentTimeMillis() - startedAt);
@@ -88,7 +108,8 @@ public class SfmClient {
         }
     }
 
-    private HttpURLConnection openConnection(String requestJson) throws IOException {
+    private HttpURLConnection openConnection(String requestJson, String sessionId,
+                                             StreamControl control) throws IOException {
         URL url = new URL(sfmProperties.resolve(CHAT_PATH));
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setRequestMethod("POST");
@@ -100,14 +121,29 @@ public class SfmClient {
                 sfmProperties.getAppCode() == null ? "" : sfmProperties.getAppCode());
         connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
         connection.setRequestProperty("Accept", "text/event-stream");
-
-        byte[] payload = requestJson.getBytes(StandardCharsets.UTF_8);
-        connection.setFixedLengthStreamingMode(payload.length);
-        try (OutputStream output = connection.getOutputStream()) {
-            output.write(payload);
-            output.flush();
+        if (sessionId != null && !sessionId.isEmpty()) {
+            connection.setRequestProperty("x-session-id", sessionId);
         }
-        return connection;
+
+        // 在真正读写前登记，客户端断开时可从其它线程 disconnect 掉阻塞中的连接
+        if (control != null) {
+            control.attach(connection);
+        }
+        try {
+            byte[] payload = requestJson.getBytes(StandardCharsets.UTF_8);
+            connection.setFixedLengthStreamingMode(payload.length);
+            try (OutputStream output = connection.getOutputStream()) {
+                output.write(payload);
+                output.flush();
+            }
+            return connection;
+        } catch (IOException ex) {
+            if (control != null) {
+                control.detach(connection);
+            }
+            connection.disconnect();
+            throw ex;
+        }
     }
 
     /**
@@ -150,6 +186,44 @@ public class SfmClient {
     }
 
     /**
+     * 单次流式请求的连接控制句柄，供 SseEmitter 生命周期回调主动断连。
+     */
+    public static class StreamControl {
+
+        private final AtomicReference<HttpURLConnection> connection =
+                new AtomicReference<HttpURLConnection>();
+
+        private final AtomicBoolean aborted = new AtomicBoolean(false);
+
+        /**
+         * 标记客户端已断开并关闭底层连接，使 worker 线程的阻塞读立即返回。
+         */
+        public void abort() {
+            aborted.set(true);
+            HttpURLConnection current = connection.getAndSet(null);
+            if (current != null) {
+                try {
+                    current.disconnect();
+                } catch (Exception ex) {
+                    log.debug("关闭 SFM 连接失败：{}", ex.getMessage());
+                }
+            }
+        }
+
+        public boolean isAborted() {
+            return aborted.get();
+        }
+
+        void attach(HttpURLConnection current) {
+            connection.set(current);
+        }
+
+        void detach(HttpURLConnection current) {
+            connection.compareAndSet(current, null);
+        }
+    }
+
+    /**
      * 单条 SSE 数据处理回调。
      */
     public interface DataHandler {
@@ -178,7 +252,7 @@ public class SfmClient {
     }
 
     /**
-     * 向前端写 SSE 时客户端已断开。
+     * 客户端已断开：写 SSE 失败，或 SseEmitter 生命周期回调主动 abort。
      */
     public static class ClientDisconnectedException extends RuntimeException {
 

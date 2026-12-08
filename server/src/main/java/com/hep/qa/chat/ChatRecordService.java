@@ -71,11 +71,12 @@ public class ChatRecordService {
     }
 
     /**
-     * 异常 / 客户端中断：保留已累积答案，记录状态与错误信息。
+     * 异常 / 客户端中断：保留已累积的答案、引用与统计，记录状态与错误信息。
      */
-    public void fail(long id, String serverSessionId, String answer, String errorMessage,
-                     String status, long startMs) {
-        update(id, serverSessionId, answer, null, null, status, truncate(errorMessage), startMs);
+    public void fail(long id, String serverSessionId, String answer, String citationsJson,
+                     ChatStatistics statistics, String errorMessage, String status, long startMs) {
+        update(id, serverSessionId, answer, citationsJson, statistics, status,
+                truncate(errorMessage), startMs);
     }
 
     private void update(long id, String serverSessionId, String answer, String citationsJson,

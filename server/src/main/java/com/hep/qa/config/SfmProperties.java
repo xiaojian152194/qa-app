@@ -3,6 +3,8 @@ package com.hep.qa.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+import javax.annotation.PostConstruct;
+
 /**
  * SFM 平台接入配置（application.yml 的 app.sfm.*）。
  */
@@ -21,6 +23,20 @@ public class SfmProperties {
 
     /** 知识库接口使用的 workspace 编码。 */
     private String workspaceCode;
+
+    /**
+     * 启动即校验 base-url，配置错误直接 fail-fast，避免运行时才暴露空地址。
+     */
+    @PostConstruct
+    public void validate() {
+        String base = baseUrl == null ? "" : baseUrl.trim();
+        if (base.isEmpty()) {
+            throw new IllegalStateException("app.sfm.base-url 未配置");
+        }
+        if (!base.startsWith("http://") && !base.startsWith("https://")) {
+            throw new IllegalStateException("app.sfm.base-url 必须以 http:// 或 https:// 开头");
+        }
+    }
 
     /**
      * 是否已配置密钥；未配置时问答 / 知识库代理直接返回 500，避免把空 Bearer 发到网关。
