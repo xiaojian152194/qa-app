@@ -2,16 +2,26 @@
 import { nextTick, onMounted, ref, watch } from 'vue'
 import { Empty } from 'antdv-next'
 import { useChatStore } from '../stores/chat'
+import { useAuthStore } from '../stores/auth'
 import SessionSidebar from '../components/SessionSidebar.vue'
 import MessageBubble from '../components/MessageBubble.vue'
 import ChatInput from '../components/ChatInput.vue'
 
 const store = useChatStore()
+const auth = useAuthStore()
 const listRef = ref<HTMLElement>()
 
 onMounted(() => {
+  // 会话按登录用户隔离，切换账号后不会看到别人的历史
+  store.setOwner(auth.user?.id)
   store.loadFromStorage()
 })
+
+// 登录用户变化（如刷新后 fetchMe 补全用户信息）时切换会话归属
+watch(
+  () => auth.user?.id,
+  id => store.setOwner(id),
+)
 
 async function scrollToBottom() {
   await nextTick()

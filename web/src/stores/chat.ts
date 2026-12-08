@@ -36,7 +36,7 @@ export interface ChatSession {
   updatedAt: number
 }
 
-const STORAGE_KEY = 'gjswz-qa-sessions'
+const STORAGE_KEY_PREFIX = 'gjswz-qa-sessions'
 const MAX_TITLE_LEN = 20
 
 function uuid(): string {
@@ -47,17 +47,29 @@ export const useChatStore = defineStore('chat', () => {
   const sessions = ref<ChatSession[]>([])
   const activeId = ref<string>('')
   const streaming = ref(false)
+  const storageKey = ref<string>(`${STORAGE_KEY_PREFIX}:anonymous`)
   let abortController: AbortController | null = null
 
   const activeSession = computed(() => sessions.value.find(s => s.id === activeId.value))
 
+  /** 会话按用户隔离：key 带用户 id，切换账号后互不可见 */
+  function setOwner(userId: number | string | null | undefined) {
+    const key = `${STORAGE_KEY_PREFIX}:${userId ?? 'anonymous'}`
+    if (key === storageKey.value) return
+    storageKey.value = key
+    // 切换归属时立即清空并载入该用户自己的会话
+    loadFromStorage()
+  }
+
   function persist() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.value))
+    localStorage.setItem(storageKey.value, JSON.stringify(sessions.value))
   }
 
   function loadFromStorage() {
+    sessions.value = []
+    activeId.value = ''
     try {
-      const raw = localStorage.getItem(STORAGE_KEY)
+      const raw = localStorage.getItem(storageKey.value)
       if (!raw) return
       const list = JSON.parse(raw) as ChatSession[]
       if (Array.isArray(list)) {
@@ -266,6 +278,7 @@ export const useChatStore = defineStore('chat', () => {
     activeId,
     activeSession,
     streaming,
+    setOwner,
     createSession,
     deleteSession,
     renameSession,

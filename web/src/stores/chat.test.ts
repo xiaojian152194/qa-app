@@ -140,7 +140,7 @@ describe('useChatStore', () => {
     s.finishAssistantMessage(m)
     expect(m.status).toBe('done')
     expect(s.streaming).toBe(false)
-    const raw = localStorage.getItem('gjswz-qa-sessions')
+    const raw = localStorage.getItem('gjswz-qa-sessions:anonymous')
     expect(raw).toBeTruthy()
     expect(raw).toContain('问题')
     expect(raw).toContain('回答')
@@ -148,13 +148,37 @@ describe('useChatStore', () => {
 
   it('loadFromStorage 恢复会话', () => {
     localStorage.setItem(
-      'gjswz-qa-sessions',
+      'gjswz-qa-sessions:anonymous',
       JSON.stringify([{ id: 'x1', title: '旧会话', messages: [], createdAt: 1, updatedAt: 1 }]),
     )
     const s = useChatStore()
     s.loadFromStorage()
     expect(s.sessions).toHaveLength(1)
     expect(s.sessions[0].title).toBe('旧会话')
+  })
+
+  it('会话按用户隔离：切换 owner 后读不到别人的历史', () => {
+    const s = useChatStore()
+    s.setOwner(1)
+    s.loadFromStorage()
+    s.createSession()
+    s.appendUserMessage('用户1的问题')
+
+    s.setOwner(2)
+    s.loadFromStorage()
+    expect(s.sessions).toEqual([])
+    s.createSession()
+    s.appendUserMessage('用户2的问题')
+
+    s.setOwner(1)
+    s.loadFromStorage()
+    expect(s.sessions).toHaveLength(1)
+    expect(s.sessions[0].messages[0]?.content).toBe('用户1的问题')
+
+    s.setOwner(2)
+    s.loadFromStorage()
+    expect(s.sessions).toHaveLength(1)
+    expect(s.sessions[0].messages[0]?.content).toBe('用户2的问题')
   })
 
   it('deleteSession 移除会话并切换 active', () => {

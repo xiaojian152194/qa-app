@@ -79,17 +79,6 @@ function onCompositionEnd(): void {
 <template>
   <div class="login-page">
     <section class="login-visual">
-      <!-- 模糊铺底：用同一视频放大模糊填充黑边，避免上下留白 -->
-      <video
-        class="login-video-bg"
-        src="/login.mp4"
-        autoplay
-        muted
-        loop
-        playsinline
-        preload="metadata"
-        aria-hidden="true"
-      ></video>
       <video
         class="login-video"
         src="/login.mp4"
@@ -182,25 +171,15 @@ function onCompositionEnd(): void {
   background: radial-gradient(circle at 50% 40%, #1a1f42 0%, #0b1020 62%);
 }
 
-.login-video-bg {
+.login-video {
   position: absolute;
   inset: 0;
   z-index: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  filter: blur(46px) saturate(1.15) brightness(0.5);
-  transform: scale(1.12);
-  pointer-events: none;
-}
-
-.login-video {
-  position: relative;
-  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  /* 满铺裁切，保证不留上下黑边；画面中心保持居中 */
+  object-fit: cover;
   object-position: center center;
 }
 
@@ -247,17 +226,17 @@ function onCompositionEnd(): void {
 /* 右侧：白底表单区 */
 .login-panel {
   display: flex;
-  flex: 0 0 38%;
+  flex: 0 0 32%;
   align-items: center;
   justify-content: center;
-  min-width: 420px;
-  padding: 48px 40px;
+  min-width: 380px;
+  padding: 48px 32px;
   background: #fff;
 }
 
 .login-form {
   width: 100%;
-  max-width: 420px;
+  max-width: 360px;
 }
 
 .login-title {
