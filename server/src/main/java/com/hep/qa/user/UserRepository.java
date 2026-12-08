@@ -165,7 +165,8 @@ public class UserRepository {
 
     private void appendKeywordCondition(StringBuilder sql, List<Object> args, String keyword) {
         if (keyword != null && !keyword.trim().isEmpty()) {
-            sql.append(" WHERE username LIKE ? OR display_name LIKE ?");
+            // 括号包裹，避免将来追加 AND 条件时 OR 破坏优先级
+            sql.append(" WHERE (username LIKE ? OR display_name LIKE ?)");
             String like = "%" + keyword.trim() + "%";
             args.add(like);
             args.add(like);

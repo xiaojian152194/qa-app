@@ -8,6 +8,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 
@@ -41,6 +43,45 @@ public class DataInitializer implements CommandLineRunner {
     public void run(String... args) {
         initRoles();
         initAdmin();
+        initIndexes();
+    }
+
+    /**
+     * 为列表查询补二级索引（幂等：先查元数据，存在则跳过）。
+     * MySQL 8 不支持 CREATE INDEX IF NOT EXISTS，因此用 JDBC 元数据判断。
+     */
+    private void initIndexes() {
+        ensureIndex("qa_record", "idx_qa_created", "(created_at, id)");
+        ensureIndex("qa_record", "idx_qa_user_created", "(user_id, created_at)");
+        ensureIndex("login_record", "idx_login_created", "(login_at)");
+        ensureIndex("login_record", "idx_login_user", "(user_id)");
+    }
+
+    private void ensureIndex(String table, String indexName, String columns) {
+        try {
+            if (indexExists(table, indexName)) {
+                return;
+            }
+            jdbcTemplate.execute("CREATE INDEX " + indexName + " ON " + table + " " + columns);
+            log.info("已创建索引：{}", indexName);
+        } catch (Exception ex) {
+            log.warn("创建索引 {} 失败（可忽略，不影响功能）：{}", indexName, ex.getMessage());
+        }
+    }
+
+    private boolean indexExists(String table, String indexName) throws Exception {
+        if (jdbcTemplate.getDataSource() == null) {
+            return false;
+        }
+        try (Connection connection = jdbcTemplate.getDataSource().getConnection();
+             ResultSet rs = connection.getMetaData().getIndexInfo(null, null, table, false, false)) {
+            while (rs.next()) {
+                if (indexName.equalsIgnoreCase(rs.getString("INDEX_NAME"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void initRoles() {

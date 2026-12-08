@@ -125,7 +125,7 @@ java -jar target/qa-server-1.0.0.jar
 | 用户管理（新增/编辑/禁用/删除/重置密码） | ❌ | ✅ |
 
 - 所有用户首次登录都必须先修改初始密码（未改密时除改密/登出/查自身信息外的接口返回 403）。
-- 后端每次请求都按数据库中的最新角色与状态校验，禁用、降级、重置密码即时生效。
+- 后端每次请求都按数据库中的最新角色与状态校验，禁用、降级即时生效；重置密码后该用户需重新登录，但已签发的旧 token 在有效期内（默认 8 小时）仍可用，如需立即失效请调低 `APP_JWT_EXPIRE_HOURS` 或后续引入 token 版本号。
 
 ## 目录结构
 
@@ -171,7 +171,7 @@ server/
 | `/api/chat/completions` | 校验登录态后代理 SFM 问答接口，SSE 流式透传并落库 |
 | `/api/kb/list` | 代理 SFM 知识库列表接口（仅管理员） |
 | `/api/auth/*`、`/api/users`、`/api/qa-records`、`/api/login-records` | 后端本地接口（JWT + 角色校验） |
-| `/api/health` | 健康检查，返回 `{"status":"UP"}` |
+| `/api/health` | 健康检查，返回 `{"success":true,"data":{"status":"UP"}}` |
 
 - 知识库列表：`POST /api/kb/list`，请求体 `{ "pageIndex": 1, "pageSize": 10 }`
 - 智能问答：`POST /api/chat/completions`，请求体 `{ "messages": [{ "role": "user", "content": "…" }], "stream": true, "advanced_config": { … } }`，多轮会话通过 `x-session-id` 头透传；响应为 SSE（`stream: true`），按 `message.type` 分派：`progress` / `text`（增量 token）/ `text_citations`（全文）/ `doc_citations`（引用）/ `statistics`（统计）

@@ -1,6 +1,6 @@
 /** ── 接口一：知识库列表 ── */
 export interface KbItem {
-  id: number
+  id: number | string
   code: string
   name: string
   kbType: 1 | 2 | 3 | number
