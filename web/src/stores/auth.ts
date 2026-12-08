@@ -20,7 +20,8 @@ const USER_KEY = 'gjswz-user'
 
 function readStoredUser(): AuthUser | null {
   try {
-    const raw = localStorage.getItem(USER_KEY)
+    // 与 token 一同使用 sessionStorage：关闭浏览器后不再保留登录态
+    const raw = sessionStorage.getItem(USER_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as unknown
     if (parsed && typeof parsed === 'object' && typeof (parsed as AuthUser).username === 'string') {
@@ -34,8 +35,8 @@ function readStoredUser(): AuthUser | null {
 
 function writeStoredUser(user: AuthUser | null): void {
   try {
-    if (user) localStorage.setItem(USER_KEY, JSON.stringify(user))
-    else localStorage.removeItem(USER_KEY)
+    if (user) sessionStorage.setItem(USER_KEY, JSON.stringify(user))
+    else sessionStorage.removeItem(USER_KEY)
   } catch {
     // 忽略存储异常，登录态在内存中仍然有效
   }
@@ -63,7 +64,7 @@ export const useAuthStore = defineStore('auth', () => {
     writeStoredUser(null)
   }
 
-  /** 登录：token 与用户信息同时落内存和 localStorage */
+  /** 登录：token 与用户信息同时落内存和 sessionStorage */
   async function login(username: string, password: string): Promise<void> {
     const session = await request<AuthSession>('/api/auth/login', {
       method: 'POST',
@@ -104,7 +105,7 @@ export const useAuthStore = defineStore('auth', () => {
     saveSession(session)
   }
 
-  /** 应用启动时从 localStorage 恢复登录态 */
+  /** 应用启动时从 sessionStorage 恢复登录态 */
   function restore(): void {
     const saved = getToken()
     if (!saved) {
@@ -118,7 +119,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   /**
    * 后端 403「请先修改初始密码」时本地自愈：把当前用户标记为待改密并持久化，
-   * 让路由守卫立即生效（user 丢失时先从 localStorage 兜底恢复）。
+   * 让路由守卫立即生效（user 丢失时先从 sessionStorage 兜底恢复）。
    */
   function markMustChangePassword(): void {
     if (!token.value) {

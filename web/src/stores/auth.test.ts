@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
-// localStorage shim（node 环境）
+// sessionStorage shim（node 环境）
 class MemStorage {
   private m = new Map<string, string>()
   getItem = (k: string) => this.m.get(k) ?? null
@@ -9,7 +9,7 @@ class MemStorage {
   removeItem = (k: string) => void this.m.delete(k)
   clear = () => this.m.clear()
 }
-;(globalThis as Record<string, unknown>).localStorage = new MemStorage()
+;(globalThis as Record<string, unknown>).sessionStorage = new MemStorage()
 
 vi.mock('../api/http', async () => {
   const actual = await vi.importActual<typeof import('../api/http')>('../api/http')
@@ -54,12 +54,12 @@ const normalUser: AuthUser = {
 describe('useAuthStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    localStorage.clear()
+    sessionStorage.clear()
     mockRequest.mockReset()
     vi.mocked(router.push).mockClear()
   })
 
-  it('login 解析响应并保存 token / user 到内存与 localStorage', async () => {
+  it('login 解析响应并保存 token / user 到内存与 sessionStorage', async () => {
     mockRequest.mockResolvedValueOnce({ token: 'jwt-token', user: adminUser })
 
     const store = useAuthStore()
@@ -72,8 +72,8 @@ describe('useAuthStore', () => {
     expect(store.token).toBe('jwt-token')
     expect(store.user).toEqual(adminUser)
     expect(store.isLoggedIn).toBe(true)
-    expect(localStorage.getItem('gjswz-token')).toBe('jwt-token')
-    expect(JSON.parse(localStorage.getItem('gjswz-user') ?? '')).toMatchObject({
+    expect(sessionStorage.getItem('gjswz-token')).toBe('jwt-token')
+    expect(JSON.parse(sessionStorage.getItem('gjswz-user') ?? '')).toMatchObject({
       username: 'admin',
       role: 'admin',
     })
@@ -109,8 +109,8 @@ describe('useAuthStore', () => {
     expect(store.token).toBe('')
     expect(store.user).toBeNull()
     expect(store.isLoggedIn).toBe(false)
-    expect(localStorage.getItem('gjswz-token')).toBeNull()
-    expect(localStorage.getItem('gjswz-user')).toBeNull()
+    expect(sessionStorage.getItem('gjswz-token')).toBeNull()
+    expect(sessionStorage.getItem('gjswz-user')).toBeNull()
     expect(router.push).toHaveBeenCalledWith('/login')
   })
 
@@ -123,13 +123,13 @@ describe('useAuthStore', () => {
     await store.logout()
 
     expect(store.isLoggedIn).toBe(false)
-    expect(localStorage.getItem('gjswz-token')).toBeNull()
+    expect(sessionStorage.getItem('gjswz-token')).toBeNull()
     expect(router.push).toHaveBeenCalledWith('/login')
   })
 
-  it('restore 从 localStorage 恢复 token 与 user', () => {
-    localStorage.setItem('gjswz-token', 'saved-token')
-    localStorage.setItem('gjswz-user', JSON.stringify(adminFirstLogin))
+  it('restore 从 sessionStorage 恢复 token 与 user', () => {
+    sessionStorage.setItem('gjswz-token', 'saved-token')
+    sessionStorage.setItem('gjswz-user', JSON.stringify(adminFirstLogin))
 
     const store = useAuthStore()
     store.restore()
@@ -147,8 +147,8 @@ describe('useAuthStore', () => {
     expect(store.isLoggedIn).toBe(false)
     expect(store.user).toBeNull()
 
-    localStorage.setItem('gjswz-token', 'only-token')
-    localStorage.setItem('gjswz-user', '{bad json')
+    sessionStorage.setItem('gjswz-token', 'only-token')
+    sessionStorage.setItem('gjswz-user', '{bad json')
     store.restore()
     expect(store.token).toBe('only-token')
     expect(store.user).toBeNull()
@@ -174,7 +174,7 @@ describe('useAuthStore', () => {
     )
     expect(store.token).toBe('fresh-token')
     expect(store.mustChangePassword).toBe(false)
-    expect(localStorage.getItem('gjswz-token')).toBe('fresh-token')
+    expect(sessionStorage.getItem('gjswz-token')).toBe('fresh-token')
   })
 
   it('fetchMe 用后端数据刷新用户信息', async () => {
@@ -186,7 +186,7 @@ describe('useAuthStore', () => {
     await store.fetchMe()
 
     expect(store.user?.displayName).toBe('张老师（新）')
-    expect(JSON.parse(localStorage.getItem('gjswz-user') ?? '')).toMatchObject({
+    expect(JSON.parse(sessionStorage.getItem('gjswz-user') ?? '')).toMatchObject({
       displayName: '张老师（新）',
     })
   })
@@ -200,7 +200,7 @@ describe('useAuthStore', () => {
     store.markMustChangePassword()
 
     expect(store.mustChangePassword).toBe(true)
-    expect(JSON.parse(localStorage.getItem('gjswz-user') ?? '')).toMatchObject({
+    expect(JSON.parse(sessionStorage.getItem('gjswz-user') ?? '')).toMatchObject({
       mustChangePassword: true,
     })
   })

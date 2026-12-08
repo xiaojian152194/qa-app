@@ -22,7 +22,8 @@ export class HttpError extends Error {
 
 function readLocal(key: string): string | null {
   try {
-    return localStorage.getItem(key)
+    // sessionStorage：关闭标签页/浏览器后自动失效，实现「关浏览器即退出登录」
+    return sessionStorage.getItem(key)
   } catch {
     return null
   }
@@ -30,8 +31,8 @@ function readLocal(key: string): string | null {
 
 function writeLocal(key: string, value: string | null): void {
   try {
-    if (value === null) localStorage.removeItem(key)
-    else localStorage.setItem(key, value)
+    if (value === null) sessionStorage.removeItem(key)
+    else sessionStorage.setItem(key, value)
   } catch {
     // 隐私模式 / 存储已满时忽略，登录态仅存内存
   }
