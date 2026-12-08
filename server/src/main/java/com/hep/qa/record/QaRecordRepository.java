@@ -1,0 +1,134 @@
+package com.hep.qa.record;
+
+import com.hep.qa.common.DateTimes;
+import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.stereotype.Repository;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * qa_record 数据访问（JdbcTemplate，全部参数化）。
+ */
+@Repository
+public class QaRecordRepository {
+
+    private static final String SELECT_COLUMNS =
+            "id, user_id, username, session_id, server_session_id, question, answer, citations_json, "
+                    + "model, prompt_tokens, completion_tokens, total_tokens, first_token_rt, "
+                    + "tokens_per_sec, cost_ms, status, error_msg, created_at, finished_at";
+
+    private final JdbcTemplate jdbcTemplate;
+
+    public QaRecordRepository(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    /**
+     * 分页查询，按 created_at 倒序。
+     *
+     * <p>动态条件：userId、keyword 模糊匹配 question/answer、from/to（{@code yyyy-MM-dd HH:mm:ss}）
+     * 分别作为 created_at 的下界与上界（闭区间）。</p>
+     */
+    public List<QaRecordEntity> page(Long userId, String keyword, String from, String to,
+                                     int offset, int size) {
+        List<Object> args = new ArrayList<Object>();
+        StringBuilder sql = new StringBuilder("SELECT ").append(SELECT_COLUMNS).append(" FROM qa_record");
+        appendConditions(sql, args, userId, keyword, from, to);
+        sql.append(" ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?");
+        args.add(size);
+        args.add(offset);
+        return jdbcTemplate.query(sql.toString(), ROW_MAPPER, args.toArray());
+    }
+
+    /**
+     * 与 {@link #page} 相同条件的总数统计。
+     */
+    public long count(Long userId, String keyword, String from, String to) {
+        List<Object> args = new ArrayList<Object>();
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM qa_record");
+        appendConditions(sql, args, userId, keyword, from, to);
+        Long value = jdbcTemplate.queryForObject(sql.toString(), Long.class, args.toArray());
+        return value == null ? 0L : value.longValue();
+    }
+
+    public QaRecordEntity findById(long id) {
+        try {
+            return jdbcTemplate.queryForObject(
+                    "SELECT " + SELECT_COLUMNS + " FROM qa_record WHERE id = ?",
+                    ROW_MAPPER,
+                    id);
+        } catch (EmptyResultDataAccessException ex) {
+            return null;
+        }
+    }
+
+    private static void appendConditions(StringBuilder sql, List<Object> args,
+                                         Long userId, String keyword, String from, String to) {
+        List<String> conditions = new ArrayList<String>();
+        if (userId != null) {
+            conditions.add("user_id = ?");
+            args.add(userId);
+        }
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            // 括号必须保留：否则 OR 会破坏与其他条件的 AND 关系
+            conditions.add("(question LIKE ? OR answer LIKE ?)");
+            String like = "%" + keyword.trim() + "%";
+            args.add(like);
+            args.add(like);
+        }
+        if (from != null && !from.trim().isEmpty()) {
+            conditions.add("created_at >= ?");
+            args.add(DateTimes.timestamp(from));
+        }
+        if (to != null && !to.trim().isEmpty()) {
+            conditions.add("created_at <= ?");
+            args.add(DateTimes.timestamp(to));
+        }
+        if (!conditions.isEmpty()) {
+            sql.append(" WHERE ").append(String.join(" AND ", conditions));
+        }
+    }
+
+    private static final RowMapper<QaRecordEntity> ROW_MAPPER = new RowMapper<QaRecordEntity>() {
+        @Override
+        public QaRecordEntity mapRow(ResultSet rs, int rowNum) throws SQLException {
+            QaRecordEntity record = new QaRecordEntity();
+            record.setId(rs.getLong("id"));
+            record.setUserId(rs.getLong("user_id"));
+            record.setUsername(rs.getString("username"));
+            record.setSessionId(rs.getString("session_id"));
+            record.setServerSessionId(rs.getString("server_session_id"));
+            record.setQuestion(rs.getString("question"));
+            record.setAnswer(rs.getString("answer"));
+            record.setCitationsJson(rs.getString("citations_json"));
+            record.setModel(rs.getString("model"));
+            record.setPromptTokens(toInteger(rs, "prompt_tokens"));
+            record.setCompletionTokens(toInteger(rs, "completion_tokens"));
+            record.setTotalTokens(toInteger(rs, "total_tokens"));
+            record.setFirstTokenRt(toInteger(rs, "first_token_rt"));
+            record.setTokensPerSec(rs.getBigDecimal("tokens_per_sec"));
+            record.setCostMs(toInteger(rs, "cost_ms"));
+            record.setStatus(rs.getString("status"));
+            record.setErrorMsg(rs.getString("error_msg"));
+            record.setCreatedAt(toLocalDateTime(rs.getTimestamp("created_at")));
+            record.setFinishedAt(toLocalDateTime(rs.getTimestamp("finished_at")));
+            return record;
+        }
+    };
+
+    private static Integer toInteger(ResultSet rs, String column) throws SQLException {
+        int value = rs.getInt(column);
+        return rs.wasNull() ? null : Integer.valueOf(value);
+    }
+
+    private static LocalDateTime toLocalDateTime(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toLocalDateTime();
+    }
+}

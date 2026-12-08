@@ -129,6 +129,16 @@ public class UserRepository {
     }
 
     /**
+     * 统计「启用中的管理员」数量（role_code='admin' 且 status=1）。
+     *
+     * <p>与 {@link #countAdmins()} 语义不同：后者只看角色不看状态。
+     * 删除 / 降级 / 禁用管理员前的「至少保留一个启用管理员」校验必须使用本方法。</p>
+     */
+    public long countActiveAdmins() {
+        return queryCount("SELECT COUNT(*) FROM sys_user WHERE role_code = 'admin' AND status = 1", null);
+    }
+
+    /**
      * 分页查询，keyword 模糊匹配 username / display_name。
      */
     public List<UserEntity> page(String keyword, int offset, int size) {
