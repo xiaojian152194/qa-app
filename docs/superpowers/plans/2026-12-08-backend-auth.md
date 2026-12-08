@@ -172,7 +172,7 @@ git add -A && git commit -m "feat(server): Spring Boot 骨架、数据表与构�
 - Create: `server/src/main/java/com/hep/qa/user/UserEntity.java`、`UserRepository.java`（JdbcTemplate）
 - Create: `server/src/main/java/com/hep/qa/auth/AuthController.java`、`AuthService.java`、`LoginRecordRepository.java`、`LoginRecordEntity.java`
 - Create: `server/src/main/java/com/hep/qa/config/DataInitializer.java`
-- Create: `server/src/main/java/com/hep/qa/common/ApiException.java`
+- （`common/ApiException.java` 已在 Task 1 创建，此处不重复）
 - Test: `JwtUtilTest`、`AuthControllerTest`（MockMvc + H2）
 
 - [ ] **Step 1: JWT**
