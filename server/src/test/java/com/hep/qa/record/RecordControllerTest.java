@@ -23,6 +23,7 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -54,6 +55,11 @@ class RecordControllerTest {
     private static final long LOGIN_USER_ID = 900002L;
 
     private static final String LOGIN_USERNAME = "t3_rec_login@inspur.com";
+
+    /** 用于验证「按姓名查询」的真实用户（需要 sys_user 中存在 display_name） */
+    private static final String NAMED_USERNAME = "t3_rec_named@inspur.com";
+
+    private static final String NAMED_DISPLAY_NAME = "T3记录姓名用户";
 
     private static final String KEYWORD = "T3RECUNIQUEKEY";
 
@@ -92,12 +98,17 @@ class RecordControllerTest {
     void setUpRecords() {
         ensureUser(ADMIN_USERNAME, "T3 记录管理员", ADMIN_PASSWORD, "admin", 1, false);
         ensureUser(NORMAL_USERNAME, "T3 记录普通用户", NORMAL_PASSWORD, "user", 1, false);
+        ensureUser(NAMED_USERNAME, NAMED_DISPLAY_NAME, NORMAL_PASSWORD, "user", 1, false);
 
         jdbcTemplate.update("DELETE FROM qa_record WHERE user_id = ?", QA_USER_ID);
         jdbcTemplate.update("DELETE FROM login_record WHERE user_id = ?", LOGIN_USER_ID);
 
+        long namedUserId = userRepository.findByUsername(NAMED_USERNAME).getId();
+        jdbcTemplate.update("DELETE FROM qa_record WHERE user_id = ?", namedUserId);
+
         qaOlderId = insertQaRecord("旧问题 " + KEYWORD, "旧答案", QA_OLDER_TIME);
         qaNewerId = insertQaRecord("新问题 " + KEYWORD, "新答案", QA_NEWER_TIME);
+        insertQaRecordFor(namedUserId, NAMED_USERNAME, "姓名查询问题 " + KEYWORD, "姓名查询答案", QA_NEWER_TIME);
         insertLoginRecord(true, LOGIN_TIME);
         insertLoginRecord(false, LOGIN_LATER_TIME);
     }
@@ -259,20 +270,88 @@ class RecordControllerTest {
                 .andExpect(jsonPath("$.errorMsg").value("无权限访问"));
     }
 
+    @Test
+    void qaRecordListFiltersByUsernameOrDisplayName() throws Exception {
+        String token = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
+
+        // 按账号查询
+        mockMvc.perform(get("/api/qa-records")
+                        .header("Authorization", "Bearer " + token)
+                        .param("user", QA_USERNAME))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.list[0].username").value(QA_USERNAME));
+
+        // 按姓名查询（sys_user.display_name）
+        mockMvc.perform(get("/api/qa-records")
+                        .header("Authorization", "Bearer " + token)
+                        .param("user", NAMED_DISPLAY_NAME))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.list[0].username").value(NAMED_USERNAME));
+    }
+
+    @Test
+    void loginRecordListFiltersByUserAccount() throws Exception {
+        String token = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
+
+        mockMvc.perform(get("/api/login-records")
+                        .header("Authorization", "Bearer " + token)
+                        .param("user", LOGIN_USERNAME))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2));
+    }
+
+    @Test
+    void adminDeletesQaRecord() throws Exception {
+        String token = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
+
+        mockMvc.perform(delete("/api/qa-records/{id}", qaNewerId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        // 删除后详情返回 404
+        mockMvc.perform(get("/api/qa-records/{id}", qaNewerId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorMsg").value("记录不存在"));
+    }
+
+    @Test
+    void deleteQaRecordRequiresAdminAndExistingId() throws Exception {
+        String normalToken = loginAs(NORMAL_USERNAME, NORMAL_PASSWORD);
+        mockMvc.perform(delete("/api/qa-records/{id}", qaOlderId)
+                        .header("Authorization", "Bearer " + normalToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorMsg").value("无权限访问"));
+
+        String adminToken = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
+        mockMvc.perform(delete("/api/qa-records/{id}", 987654321L)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorMsg").value("记录不存在"));
+    }
+
     private long insertQaRecord(String question, String answer, String createdAt) {
+        return insertQaRecordFor(QA_USER_ID, QA_USERNAME, question, answer, createdAt);
+    }
+
+    private long insertQaRecordFor(long userId, String username, String question, String answer,
+                                   String createdAt) {
         LocalDateTime created = LocalDateTime.parse(createdAt, DateTimes.FORMATTER);
         jdbcTemplate.update(
                 "INSERT INTO qa_record (user_id, username, session_id, server_session_id, question, "
                         + "answer, citations_json, model, prompt_tokens, completion_tokens, total_tokens, "
                         + "first_token_rt, tokens_per_sec, cost_ms, status, error_msg, created_at, finished_at) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                QA_USER_ID, QA_USERNAME, "sess-1", "server-1", question,
+                userId, username, "sess-1", "server-1", question,
                 answer, CITATIONS_JSON, "deepseek-chat", 10, 20, 30,
                 100, new BigDecimal("12.34"), 500, "success", null,
                 Timestamp.valueOf(created), Timestamp.valueOf(created.plusSeconds(5)));
         Long id = jdbcTemplate.queryForObject(
                 "SELECT id FROM qa_record WHERE user_id = ? AND question = ?",
-                Long.class, QA_USER_ID, question);
+                Long.class, userId, question);
         if (id == null) {
             throw new IllegalStateException("插入 qa_record 后未查询到主键");
         }

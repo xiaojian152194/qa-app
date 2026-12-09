@@ -39,14 +39,14 @@ public class QaRecordRepository {
     /**
      * 分页查询，按 created_at 倒序。
      *
-     * <p>动态条件：userId、keyword 模糊匹配 question/answer、from/to（{@code yyyy-MM-dd HH:mm:ss}）
-     * 分别作为 created_at 的下界与上界（闭区间）。</p>
+     * <p>动态条件：userId、user（账号或姓名模糊匹配）、keyword 模糊匹配 question/answer、
+     * from/to（{@code yyyy-MM-dd HH:mm:ss}）分别作为 created_at 的下界与上界（闭区间）。</p>
      */
-    public List<QaRecordEntity> page(Long userId, String keyword, String from, String to,
+    public List<QaRecordEntity> page(Long userId, String user, String keyword, String from, String to,
                                      int offset, int size) {
         List<Object> args = new ArrayList<Object>();
         StringBuilder sql = new StringBuilder("SELECT ").append(SELECT_COLUMNS_LITE).append(" FROM qa_record");
-        appendConditions(sql, args, userId, keyword, from, to);
+        appendConditions(sql, args, userId, user, keyword, from, to);
         sql.append(" ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?");
         args.add(size);
         args.add(offset);
@@ -56,12 +56,21 @@ public class QaRecordRepository {
     /**
      * 与 {@link #page} 相同条件的总数统计。
      */
-    public long count(Long userId, String keyword, String from, String to) {
+    public long count(Long userId, String user, String keyword, String from, String to) {
         List<Object> args = new ArrayList<Object>();
         StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM qa_record");
-        appendConditions(sql, args, userId, keyword, from, to);
+        appendConditions(sql, args, userId, user, keyword, from, to);
         Long value = jdbcTemplate.queryForObject(sql.toString(), Long.class, args.toArray());
         return value == null ? 0L : value.longValue();
+    }
+
+    /**
+     * 删除一条问答记录。
+     *
+     * @return 实际删除的行数（0 表示不存在）
+     */
+    public int deleteById(long id) {
+        return jdbcTemplate.update("DELETE FROM qa_record WHERE id = ?", id);
     }
 
     public QaRecordEntity findById(long id) {
@@ -76,11 +85,18 @@ public class QaRecordRepository {
     }
 
     private static void appendConditions(StringBuilder sql, List<Object> args,
-                                         Long userId, String keyword, String from, String to) {
+                                         Long userId, String user, String keyword, String from, String to) {
         List<String> conditions = new ArrayList<String>();
         if (userId != null) {
             conditions.add("user_id = ?");
             args.add(userId);
+        }
+        if (user != null && !user.trim().isEmpty()) {
+            // 按账号或姓名查询：username 直接匹配，姓名通过 sys_user.display_name 子查询匹配
+            conditions.add("(username LIKE ? OR user_id IN (SELECT id FROM sys_user WHERE display_name LIKE ?))");
+            String like = "%" + user.trim() + "%";
+            args.add(like);
+            args.add(like);
         }
         if (keyword != null && !keyword.trim().isEmpty()) {
             // 括号必须保留：否则 OR 会破坏与其他条件的 AND 关系

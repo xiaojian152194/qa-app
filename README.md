@@ -170,10 +170,12 @@ server/
 | --- | --- |
 | `/api/chat/completions` | 校验登录态后代理 SFM 问答接口，SSE 流式透传并落库 |
 | `/api/auth/*`、`/api/users`、`/api/qa-records`、`/api/login-records` | 后端本地接口（JWT + 角色校验） |
+| `/api/qa-records/{id}`（DELETE） | 删除单条问答记录（仅管理员） |
 | `/api/health` | 健康检查，返回 `{"success":true,"data":{"status":"UP"}}` |
 
 - 智能问答：`POST /api/chat/completions`，请求体 `{ "messages": [{ "role": "user", "content": "…" }], "stream": true, "advanced_config": { … } }`，多轮会话通过 `x-session-id` 头透传；响应为 SSE（`stream: true`），按 `message.type` 分派：`progress` / `text`（增量 token）/ `text_citations`（全文）/ `doc_citations`（引用）/ `statistics`（统计）
 - 引用结构：真实接口的 `doc_citations` 为 `[{ "query", "documents": [ { metadata, page_content, type } ] }]` 包装结构，标题取 `metadata.file_title`（回退 `metadata.doc_ref.title` / `metadata.name`），页码取 `metadata.doc_ref.pageIndex`，前端已做归一化处理
+- 记录查询：`/api/qa-records`、`/api/login-records` 支持 `user`（账号或姓名模糊匹配）、`keyword`（问答内容）、`success`（登录结果）、`from`/`to`（时间范围）过滤，`page`/`size` 分页
 
 ## 构建缓存说明
 

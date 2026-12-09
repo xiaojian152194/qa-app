@@ -56,13 +56,14 @@ public class LoginRecordRepository {
     /**
      * 分页查询，按登录时间倒序。
      *
-     * <p>动态条件：userId、success（true/false）、from/to（{@code yyyy-MM-dd HH:mm:ss}）。</p>
+     * <p>动态条件：userId、user（账号或姓名模糊匹配）、success（true/false）、
+     * from/to（{@code yyyy-MM-dd HH:mm:ss}）。</p>
      */
-    public List<LoginRecordEntity> page(Long userId, Boolean success, String from, String to,
+    public List<LoginRecordEntity> page(Long userId, String user, Boolean success, String from, String to,
                                         int offset, int size) {
         List<Object> args = new ArrayList<Object>();
         StringBuilder sql = new StringBuilder("SELECT ").append(SELECT_COLUMNS).append(" FROM login_record");
-        appendConditions(sql, args, userId, success, from, to);
+        appendConditions(sql, args, userId, user, success, from, to);
         sql.append(" ORDER BY login_at DESC, id DESC LIMIT ? OFFSET ?");
         args.add(size);
         args.add(offset);
@@ -72,20 +73,27 @@ public class LoginRecordRepository {
     /**
      * 与 {@link #page} 相同条件的总数统计。
      */
-    public long count(Long userId, Boolean success, String from, String to) {
+    public long count(Long userId, String user, Boolean success, String from, String to) {
         List<Object> args = new ArrayList<Object>();
         StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM login_record");
-        appendConditions(sql, args, userId, success, from, to);
+        appendConditions(sql, args, userId, user, success, from, to);
         Long value = jdbcTemplate.queryForObject(sql.toString(), Long.class, args.toArray());
         return value == null ? 0L : value.longValue();
     }
 
     private static void appendConditions(StringBuilder sql, List<Object> args,
-                                         Long userId, Boolean success, String from, String to) {
+                                         Long userId, String user, Boolean success, String from, String to) {
         List<String> conditions = new ArrayList<String>();
         if (userId != null) {
             conditions.add("user_id = ?");
             args.add(userId);
+        }
+        if (user != null && !user.trim().isEmpty()) {
+            // 按账号或姓名查询：username 直接匹配，姓名通过 sys_user.display_name 子查询匹配
+            conditions.add("(username LIKE ? OR user_id IN (SELECT id FROM sys_user WHERE display_name LIKE ?))");
+            String like = "%" + user.trim() + "%";
+            args.add(like);
+            args.add(like);
         }
         if (success != null) {
             conditions.add("success = ?");

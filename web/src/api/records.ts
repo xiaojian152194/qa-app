@@ -49,7 +49,8 @@ export interface QaCitation {
 export interface ListQaRecordsParams {
   page: number
   size: number
-  userId?: number
+  /** 用户账号或姓名（模糊匹配） */
+  user?: string
   /** 模糊匹配问题 / 答案 */
   keyword?: string
   /** yyyy-MM-dd HH:mm:ss */
@@ -61,7 +62,8 @@ export interface ListQaRecordsParams {
 export interface ListLoginRecordsParams {
   page: number
   size: number
-  userId?: number
+  /** 用户账号或姓名（模糊匹配） */
+  user?: string
   success?: boolean
   /** yyyy-MM-dd HH:mm:ss */
   from?: string
@@ -87,12 +89,17 @@ export function listQaRecords(params: ListQaRecordsParams): Promise<PageData<QaR
   const query = buildQuery({
     page: params.page,
     size: params.size,
-    userId: params.userId,
+    user: params.user,
     keyword: params.keyword,
     from: params.from,
     to: params.to,
   })
   return request<PageData<QaRecordItem>>(`/api/qa-records?${query}`)
+}
+
+/** 删除问答记录（仅 admin） */
+export function deleteQaRecord(id: number): Promise<void> {
+  return request<void>(`/api/qa-records/${id}`, { method: 'DELETE' })
 }
 
 /** 问答记录详情（含 citationsJson） */
@@ -105,7 +112,7 @@ export function listLoginRecords(params: ListLoginRecordsParams): Promise<PageDa
   const query = buildQuery({
     page: params.page,
     size: params.size,
-    userId: params.userId,
+    user: params.user,
     success: params.success,
     from: params.from,
     to: params.to,

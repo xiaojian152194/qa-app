@@ -6,7 +6,7 @@ import {
   DatePicker,
   Drawer,
   Input,
-  InputNumber,
+  Popconfirm,
   Table,
   Tag,
 } from 'antdv-next'
@@ -17,7 +17,7 @@ import {
   normalizeCitations,
 } from '../api/citations'
 import { HttpError } from '../api/http'
-import { getQaRecord, listQaRecords } from '../api/records'
+import { getQaRecord, deleteQaRecord, listQaRecords } from '../api/records'
 import type { QaRecordItem } from '../api/records'
 import type { DocCitation, DocCitationBundle } from '../api/types'
 
@@ -26,7 +26,7 @@ const { message } = AApp.useApp()
 const loading = ref(false)
 const records = ref<QaRecordItem[]>([])
 const keyword = ref('')
-const userId = ref<number | null>(null)
+const user = ref('')
 // RangePicker 的 v-model 值类型是 Dayjs 元组，这里只用于清空，故不关心具体类型
 const rangeDates = ref<any>(null)
 const from = ref('')
@@ -47,7 +47,7 @@ const columns = [
   { title: '模型', key: 'model', width: 160, ellipsis: true },
   { title: '耗时(ms)', key: 'costMs', width: 110 },
   { title: '总 Token', key: 'totalTokens', width: 110 },
-  { title: '操作', key: 'action', width: 80 },
+  { title: '操作', key: 'action', width: 150 },
 ]
 
 function statusText(status: string): string {
@@ -85,7 +85,7 @@ async function load(): Promise<void> {
     const data = await listQaRecords({
       page: pagination.current,
       size: pagination.pageSize,
-      userId: userId.value ?? undefined,
+      user: user.value.trim() || undefined,
       keyword: keyword.value.trim() || undefined,
       from: from.value || undefined,
       to: to.value || undefined,
@@ -106,7 +106,7 @@ function search(): void {
 
 function resetFilters(): void {
   keyword.value = ''
-  userId.value = null
+  user.value = ''
   rangeDates.value = null
   from.value = ''
   to.value = ''
@@ -172,6 +172,18 @@ async function openDetail(record: QaRecordItem): Promise<void> {
   }
 }
 
+async function removeRecord(record: QaRecordItem): Promise<void> {
+  try {
+    await deleteQaRecord(record.id)
+    message.success('已删除')
+    // 删除当前页最后一条时回退一页，避免出现空页
+    if (records.value.length === 1 && pagination.current > 1) pagination.current -= 1
+    await load()
+  } catch (e) {
+    message.error(e instanceof HttpError ? e.userMessage : '删除失败')
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -194,12 +206,14 @@ onMounted(load)
           :maxlength="100"
           @press-enter="search"
         />
-        <InputNumber
-          v-model:value="userId"
+        <Input
+          v-model:value="user"
           class="toolbar-number"
-          :min="1"
-          :controls="false"
-          placeholder="用户 ID"
+          placeholder="用户账号 / 姓名"
+          allow-clear
+          :maxlength="64"
+          style="width: 200px"
+          @press-enter="search"
         />
         <DatePicker.RangePicker
           v-model:value="rangeDates"
@@ -216,7 +230,7 @@ onMounted(load)
         :data-source="records"
         :loading="loading"
         :pagination="pagination"
-        :scroll="{ x: 1260 }"
+        :scroll="{ x: 1330 }"
         table-layout="fixed"
         row-key="id"
         size="middle"
@@ -240,6 +254,16 @@ onMounted(load)
           </template>
           <template v-else-if="column.key === 'action'">
             <Button type="link" size="small" @click="openDetail(record)">查看</Button>
+            <Popconfirm
+              title="删除该条问答记录？"
+              description="删除后不可恢复"
+              ok-text="删除"
+              cancel-text="取消"
+              :ok-button-props="{ danger: true }"
+              @confirm="removeRecord(record)"
+            >
+              <Button type="link" size="small" danger>删除</Button>
+            </Popconfirm>
           </template>
         </template>
       </Table>

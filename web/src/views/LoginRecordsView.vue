@@ -4,7 +4,6 @@ import {
   App as AApp,
   Button,
   DatePicker,
-  InputNumber,
   Select,
   Table,
   Tag,
@@ -17,7 +16,7 @@ const { message } = AApp.useApp()
 
 const loading = ref(false)
 const records = ref<LoginRecordItem[]>([])
-const userId = ref<number | null>(null)
+const user = ref('')
 const successFilter = ref('')
 // RangePicker 的 v-model 值类型是 Dayjs 元组，这里只用于清空，故不关心具体类型
 const rangeDates = ref<any>(null)
@@ -67,7 +66,7 @@ async function load(): Promise<void> {
     const data = await listLoginRecords({
       page: pagination.current,
       size: pagination.pageSize,
-      userId: userId.value ?? undefined,
+      user: user.value.trim() || undefined,
       success: successFilter.value === '' ? undefined : successFilter.value === 'true',
       from: from.value || undefined,
       to: to.value || undefined,
@@ -87,7 +86,7 @@ function search(): void {
 }
 
 function resetFilters(): void {
-  userId.value = null
+  user.value = ''
   successFilter.value = ''
   rangeDates.value = null
   from.value = ''
@@ -116,12 +115,14 @@ onMounted(load)
       </div>
 
       <div class="toolbar">
-        <InputNumber
-          v-model:value="userId"
+        <Input
+          v-model:value="user"
           class="toolbar-number"
-          :min="1"
-          :controls="false"
-          placeholder="用户 ID"
+          placeholder="用户账号 / 姓名"
+          allow-clear
+          :maxlength="64"
+          style="width: 200px"
+          @press-enter="search"
         />
         <Select
           v-model:value="successFilter"

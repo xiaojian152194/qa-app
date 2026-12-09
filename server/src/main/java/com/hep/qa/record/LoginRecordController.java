@@ -34,14 +34,15 @@ public class LoginRecordController {
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "size", defaultValue = "10") int size,
             @RequestParam(value = "userId", required = false) Long userId,
+            @RequestParam(value = "user", required = false) String user,
             @RequestParam(value = "success", required = false) Boolean success,
             @RequestParam(value = "from", required = false) String from,
             @RequestParam(value = "to", required = false) String to) {
         int currentPage = PageParams.page(page);
         int pageSize = PageParams.size(size);
-        long total = loginRecordRepository.count(userId, success, from, to);
+        long total = loginRecordRepository.count(userId, user, success, from, to);
         List<LoginRecordEntity> rows = loginRecordRepository.page(
-                userId, success, from, to, PageParams.offset(currentPage, pageSize), pageSize);
+                userId, user, success, from, to, PageParams.offset(currentPage, pageSize), pageSize);
         List<LoginRecordView> views = new ArrayList<LoginRecordView>(rows.size());
         for (LoginRecordEntity row : rows) {
             views.add(LoginRecordView.from(row));

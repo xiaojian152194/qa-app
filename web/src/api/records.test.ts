@@ -41,7 +41,7 @@ describe('records api', () => {
     const data = await listQaRecords({
       page: 1,
       size: 10,
-      userId: 5,
+      user: 'admin@inspur.com',
       keyword: '语料库',
       from: '2026-01-01 00:00:00',
       to: '2026-12-31 23:59:59',
@@ -51,7 +51,7 @@ describe('records api', () => {
     expect(requestUrl().startsWith('/api/qa-records?')).toBe(true)
     expect(query.get('page')).toBe('1')
     expect(query.get('size')).toBe('10')
-    expect(query.get('userId')).toBe('5')
+    expect(query.get('user')).toBe('admin@inspur.com')
     expect(query.get('keyword')).toBe('语料库')
     expect(query.get('from')).toBe('2026-01-01 00:00:00')
     expect(query.get('to')).toBe('2026-12-31 23:59:59')
@@ -65,7 +65,7 @@ describe('records api', () => {
     await listQaRecords({ page: 3, size: 50, keyword: '  ', from: '', to: '' })
 
     const query = queryOf()
-    expect(query.has('userId')).toBe(false)
+    expect(query.has('user')).toBe(false)
     expect(query.has('keyword')).toBe(false)
     expect(query.has('from')).toBe(false)
     expect(query.has('to')).toBe(false)
@@ -86,7 +86,7 @@ describe('records api', () => {
     expect(detail.citationsJson).toBe('[{"metadata":{}}]')
   })
 
-  it('listLoginRecords 传递 success=false 与 userId', async () => {
+  it('listLoginRecords 传递 success=false 与 user 过滤', async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse({ success: true, data: { total: 0, list: [] } }),
     )
@@ -94,7 +94,7 @@ describe('records api', () => {
     await listLoginRecords({
       page: 1,
       size: 10,
-      userId: 8,
+      user: 'user8',
       success: false,
       from: '2026-06-01 00:00:00',
       to: '2026-06-30 23:59:59',
@@ -103,7 +103,7 @@ describe('records api', () => {
     const query = queryOf()
     expect(requestUrl().startsWith('/api/login-records?')).toBe(true)
     expect(query.get('success')).toBe('false')
-    expect(query.get('userId')).toBe('8')
+    expect(query.get('user')).toBe('user8')
     expect(query.get('from')).toBe('2026-06-01 00:00:00')
     expect(query.get('to')).toBe('2026-06-30 23:59:59')
   })
@@ -117,6 +117,6 @@ describe('records api', () => {
 
     const query = queryOf()
     expect(query.has('success')).toBe(false)
-    expect(query.has('userId')).toBe(false)
+    expect(query.has('user')).toBe(false)
   })
 })
