@@ -21,7 +21,6 @@ const page = computed(() => citationPage(props.citation))
 const score = computed(() => citationScore(props.citation))
 const scoreColor = computed(() => (score.value >= 80 ? '#52c41a' : score.value >= 60 ? '#faad14' : '#bfbfbf'))
 const content = computed(() => citationContent(props.citation))
-const preview = computed(() => (content.value.length > 120 ? `${content.value.slice(0, 120)}…` : content.value))
 const positions = computed(() => citationPositions(props.citation))
 const scoreTip = computed(
   () =>
@@ -50,8 +49,8 @@ function fmt(v: unknown): string {
       <span class="score">{{ score }}</span>
       <component :is="expanded ? UpOutlined : DownOutlined" class="expand-icon" />
     </div>
-    <div v-if="!expanded" class="preview">{{ preview }}</div>
-    <template v-else>
+    <!-- 折叠时只显示标题行，点开才展示正文与定位信息 -->
+    <template v-if="expanded">
       <div class="full">{{ content }}</div>
       <div v-if="positions.length" class="positions">
         <div class="pos-title">定位信息</div>
@@ -93,7 +92,6 @@ function fmt(v: unknown): string {
 .expand-icon {
   color: #999;
 }
-.preview,
 .full {
   color: #666;
   margin-top: 6px;

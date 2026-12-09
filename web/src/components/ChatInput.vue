@@ -29,7 +29,7 @@ function onKeydown(e: KeyboardEvent) {
     <TextArea
       v-model:value="text"
       :maxlength="MAX_INPUT_LENGTH"
-      :auto-size="{ minRows: 1, maxRows: 8 }"
+      :auto-size="{ minRows: 5, maxRows: 5 }"
       placeholder="请输入问题，Enter 发送，Shift+Enter 换行"
       :disabled="streaming"
       @keydown="onKeydown"

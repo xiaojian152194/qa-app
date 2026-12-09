@@ -39,7 +39,7 @@ const successOptions = [
 
 const columns = [
   { title: '时间', dataIndex: 'loginAt', key: 'loginAt', width: 170 },
-  { title: '账号', dataIndex: 'username', key: 'username', width: 200 },
+  { title: '账号', dataIndex: 'username', key: 'username', width: 200, ellipsis: true },
   { title: '结果', key: 'success', width: 90 },
   { title: 'IP', dataIndex: 'ip', key: 'ip', width: 150 },
   { title: 'User-Agent', dataIndex: 'userAgent', key: 'userAgent', width: 360, ellipsis: true },
@@ -154,14 +154,17 @@ onMounted(load)
               {{ record.success ? '成功' : '失败' }}
             </Tag>
           </template>
+          <template v-else-if="column.key === 'username'">
+            <span class="cell-ellipsis" :title="record.username || ''">{{ record.username || '—' }}</span>
+          </template>
           <template v-else-if="column.key === 'ip'">
-            {{ record.ip || '—' }}
+            <span class="cell-ellipsis" :title="record.ip || ''">{{ record.ip || '—' }}</span>
           </template>
           <template v-else-if="column.key === 'userAgent'">
-            {{ record.userAgent || '—' }}
+            <span class="cell-ellipsis" :title="record.userAgent || ''">{{ record.userAgent || '—' }}</span>
           </template>
           <template v-else-if="column.key === 'message'">
-            {{ record.message || '—' }}
+            <span class="cell-ellipsis" :title="record.message || ''">{{ record.message || '—' }}</span>
           </template>
         </template>
       </Table>
@@ -220,5 +223,13 @@ onMounted(load)
 
 .toolbar-select {
   width: 130px;
+}
+.cell-ellipsis {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 </style>

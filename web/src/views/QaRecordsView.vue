@@ -41,10 +41,10 @@ const pagination = reactive({
 
 const columns = [
   { title: '时间', dataIndex: 'createdAt', key: 'createdAt', width: 170 },
-  { title: '用户', key: 'username', width: 170 },
+  { title: '用户', key: 'username', width: 170, ellipsis: true },
   { title: '问题', dataIndex: 'question', key: 'question', width: 360, ellipsis: true },
   { title: '状态', key: 'status', width: 100 },
-  { title: '模型', key: 'model', width: 160 },
+  { title: '模型', key: 'model', width: 160, ellipsis: true },
   { title: '耗时(ms)', key: 'costMs', width: 110 },
   { title: '总 Token', key: 'totalTokens', width: 110 },
   { title: '操作', key: 'action', width: 80 },
@@ -223,13 +223,13 @@ onMounted(load)
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'username'">
-            {{ record.username || '—' }}
+            <span class="cell-ellipsis" :title="record.username || ''">{{ record.username || '—' }}</span>
           </template>
           <template v-else-if="column.key === 'status'">
             <Tag :color="statusColor(record.status)">{{ statusText(record.status) }}</Tag>
           </template>
           <template v-else-if="column.key === 'model'">
-            {{ record.model || '—' }}
+            <span class="cell-ellipsis" :title="record.model || ''">{{ record.model || '—' }}</span>
           </template>
           <template v-else-if="column.key === 'costMs'">
             {{ record.costMs ?? '—' }}
@@ -474,5 +474,13 @@ onMounted(load)
   background: #fafbfe;
   border: 1px solid #f0f1f5;
   border-radius: 8px;
+}
+.cell-ellipsis {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 </style>
