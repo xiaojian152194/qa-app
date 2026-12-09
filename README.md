@@ -177,8 +177,9 @@ server/
 
 ## 构建缓存说明
 
-- Docker 构建已做分层缓存：\server/src\ 未变化时，后端 Maven 编译打包层直接命中缓存，不会重新编译；只有前端变化时，仅重新构建前端并执行一步轻量的 \jar uf\ 把静态资源注入 jar。
-- 首次构建或修改后端代码后才会重新编译后端；如需强制全量重建：\docker compose build --no-cache\。
+- Docker 构建已做分层缓存：`server/src` 未变化时，后端 Maven 编译打包层直接命中缓存，不会重新编译；只有前端变化时，仅重新构建前端并执行一步轻量的 `jar uf` 把静态资源注入 jar。
+- 首次构建或修改后端代码后才会重新编译后端；如需强制全量重建：`docker compose build --no-cache`。
+- 后端构建使用 `server/settings.xml` 中的阿里云 Maven 镜像，避免国内直连 Central 过慢导致长时间无输出。
 
 ## 部署注意事项
 
