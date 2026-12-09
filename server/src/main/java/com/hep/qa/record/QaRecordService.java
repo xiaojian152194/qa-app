@@ -50,4 +50,20 @@ public class QaRecordService {
             throw new ApiException(404, "记录不存在");
         }
     }
+
+    /** 批量删除，返回实际删除条数。 */
+    public int deleteBatch(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            throw new ApiException(400, "请选择要删除的记录");
+        }
+        if (ids.size() > 500) {
+            throw new ApiException(400, "单次最多删除 500 条记录");
+        }
+        return qaRecordRepository.deleteByIds(ids);
+    }
+
+    /** 删除全部问答记录，返回实际删除条数。 */
+    public int deleteAll() {
+        return qaRecordRepository.deleteAll();
+    }
 }

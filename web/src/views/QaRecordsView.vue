@@ -6,6 +6,7 @@ import {
   DatePicker,
   Drawer,
   Input,
+  Modal,
   Popconfirm,
   Table,
   Tag,
@@ -17,7 +18,7 @@ import {
   normalizeCitations,
 } from '../api/citations'
 import { HttpError } from '../api/http'
-import { getQaRecord, deleteQaRecord, listQaRecords } from '../api/records'
+import { getQaRecord, deleteQaRecord, batchDeleteQaRecords, deleteAllQaRecords, listQaRecords } from '../api/records'
 import type { QaRecordItem } from '../api/records'
 import type { DocCitation, DocCitationBundle } from '../api/types'
 
@@ -184,6 +185,57 @@ async function removeRecord(record: QaRecordItem): Promise<void> {
   }
 }
 
+const selectedRowKeys = ref<number[]>([])
+
+function onSelectChange(keys: (string | number)[]): void {
+  selectedRowKeys.value = keys.map(Number)
+}
+
+function confirmBatchDelete(): void {
+  const count = selectedRowKeys.value.length
+  if (!count) return
+  Modal.confirm({
+    title: `删除选中的 ${count} 条记录？`,
+    content: '删除后不可恢复。',
+    okText: '删除',
+    okButtonProps: { danger: true },
+    cancelText: '取消',
+    onOk: async () => {
+      try {
+        const deleted = await batchDeleteQaRecords(selectedRowKeys.value)
+        message.success(`已删除 ${deleted} 条`)
+        selectedRowKeys.value = []
+        // 当前页可能被删空，回退一页
+        if (deleted >= records.value.length && pagination.current > 1) pagination.current -= 1
+        await load()
+      } catch (e) {
+        message.error(e instanceof HttpError ? e.userMessage : '批量删除失败')
+      }
+    },
+  })
+}
+
+function confirmDeleteAll(): void {
+  Modal.confirm({
+    title: '删除全部问答记录？',
+    content: '将清空所有用户的问答记录，操作不可恢复，请确认。',
+    okText: '全部删除',
+    okButtonProps: { danger: true },
+    cancelText: '取消',
+    onOk: async () => {
+      try {
+        const deleted = await deleteAllQaRecords()
+        message.success(`已删除全部 ${deleted} 条记录`)
+        selectedRowKeys.value = []
+        pagination.current = 1
+        await load()
+      } catch (e) {
+        message.error(e instanceof HttpError ? e.userMessage : '删除失败')
+      }
+    },
+  })
+}
+
 onMounted(load)
 </script>
 
@@ -223,6 +275,13 @@ onMounted(load)
         />
         <Button type="primary" @click="search">搜索</Button>
         <Button @click="resetFilters">重置</Button>
+        <span class="toolbar-spacer"></span>
+        <Button danger :disabled="selectedRowKeys.length === 0" @click="confirmBatchDelete">
+          批量删除{{ selectedRowKeys.length ? `（${selectedRowKeys.length}）` : '' }}
+        </Button>
+        <Button danger type="primary" ghost :disabled="pagination.total === 0" @click="confirmDeleteAll">
+          全部删除
+        </Button>
       </div>
 
       <Table
@@ -231,6 +290,7 @@ onMounted(load)
         :loading="loading"
         :pagination="pagination"
         :scroll="{ x: 1330 }"
+        :row-selection="{ selectedRowKeys, onChange: onSelectChange }"
         table-layout="fixed"
         row-key="id"
         size="middle"
@@ -378,6 +438,10 @@ onMounted(load)
 
 .toolbar-number {
   width: 130px;
+}
+
+.toolbar-spacer {
+  flex: 1 1 auto;
 }
 
 .detail-loading {

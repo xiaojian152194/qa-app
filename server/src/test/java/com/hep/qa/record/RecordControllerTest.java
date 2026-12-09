@@ -23,6 +23,7 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -331,6 +332,79 @@ class RecordControllerTest {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorMsg").value("记录不存在"));
+    }
+
+    @Test
+    void batchDeleteRemovesSelectedRecords() throws Exception {
+        String token = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
+
+        ObjectNode body = objectMapper.createObjectNode();
+        body.putArray("ids").add(qaOlderId).add(qaNewerId);
+
+        mockMvc.perform(post("/api/qa-records/batch-delete")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").value(2));
+
+        mockMvc.perform(get("/api/qa-records/{id}", qaNewerId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void batchDeleteRejectsEmptyIds() throws Exception {
+        String token = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
+
+        ObjectNode body = objectMapper.createObjectNode();
+        body.putArray("ids");
+
+        mockMvc.perform(post("/api/qa-records/batch-delete")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.errorMsg").value("请选择要删除的记录"));
+    }
+
+    @Test
+    void batchDeleteRequiresAdmin() throws Exception {
+        String normalToken = loginAs(NORMAL_USERNAME, NORMAL_PASSWORD);
+
+        ObjectNode body = objectMapper.createObjectNode();
+        body.putArray("ids").add(qaOlderId);
+
+        mockMvc.perform(post("/api/qa-records/batch-delete")
+                        .header("Authorization", "Bearer " + normalToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deleteAllRemovesEveryRecord() throws Exception {
+        String token = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
+
+        MvcResult result = mockMvc.perform(delete("/api/qa-records")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andReturn();
+
+        int deleted = objectMapper.readTree(
+                result.getResponse().getContentAsString(StandardCharsets.UTF_8)).path("data").asInt();
+        assertTrue(deleted >= 2, "删除条数应至少包含本用例插入的 2 条");
+
+        mockMvc.perform(get("/api/qa-records")
+                        .header("Authorization", "Bearer " + token)
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
+
+        // 下个用例依赖 @BeforeEach 重新插入，这里补回本次删掉的数据由 setUp 负责
     }
 
     private long insertQaRecord(String question, String answer, String createdAt) {

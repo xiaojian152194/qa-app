@@ -73,6 +73,37 @@ public class QaRecordRepository {
         return jdbcTemplate.update("DELETE FROM qa_record WHERE id = ?", id);
     }
 
+    /**
+     * 按 id 批量删除。
+     *
+     * @return 实际删除的行数
+     */
+    public int deleteByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return 0;
+        }
+        StringBuilder sql = new StringBuilder("DELETE FROM qa_record WHERE id IN (");
+        List<Object> args = new ArrayList<Object>(ids.size());
+        for (int i = 0; i < ids.size(); i++) {
+            if (i > 0) {
+                sql.append(", ");
+            }
+            sql.append("?");
+            args.add(ids.get(i));
+        }
+        sql.append(")");
+        return jdbcTemplate.update(sql.toString(), args.toArray());
+    }
+
+    /**
+     * 删除全部问答记录。
+     *
+     * @return 实际删除的行数
+     */
+    public int deleteAll() {
+        return jdbcTemplate.update("DELETE FROM qa_record");
+    }
+
     public QaRecordEntity findById(long id) {
         try {
             return jdbcTemplate.queryForObject(

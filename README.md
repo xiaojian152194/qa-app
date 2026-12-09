@@ -171,6 +171,8 @@ server/
 | `/api/chat/completions` | 校验登录态后代理 SFM 问答接口，SSE 流式透传并落库 |
 | `/api/auth/*`、`/api/users`、`/api/qa-records`、`/api/login-records` | 后端本地接口（JWT + 角色校验） |
 | `/api/qa-records/{id}`（DELETE） | 删除单条问答记录（仅管理员） |
+| `/api/qa-records/batch-delete`（POST `{ids}`） | 批量删除问答记录（仅管理员，单次 ≤500 条） |
+| `/api/qa-records`（DELETE） | 删除全部问答记录（仅管理员） |
 | `/api/health` | 健康检查，返回 `{"success":true,"data":{"status":"UP"}}` |
 
 - 智能问答：`POST /api/chat/completions`，请求体 `{ "messages": [{ "role": "user", "content": "…" }], "stream": true, "advanced_config": { … } }`，多轮会话通过 `x-session-id` 头透传；响应为 SSE（`stream: true`），按 `message.type` 分派：`progress` / `text`（增量 token）/ `text_citations`（全文）/ `doc_citations`（引用）/ `statistics`（统计）

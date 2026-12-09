@@ -102,6 +102,16 @@ export function deleteQaRecord(id: number): Promise<void> {
   return request<void>(`/api/qa-records/${id}`, { method: 'DELETE' })
 }
 
+/** 批量删除问答记录（仅 admin），返回实际删除条数 */
+export function batchDeleteQaRecords(ids: number[]): Promise<number> {
+  return request<number>('/api/qa-records/batch-delete', { method: 'POST', body: { ids } })
+}
+
+/** 删除全部问答记录（仅 admin），返回实际删除条数 */
+export function deleteAllQaRecords(): Promise<number> {
+  return request<number>('/api/qa-records', { method: 'DELETE' })
+}
+
 /** 问答记录详情（含 citationsJson） */
 export function getQaRecord(id: number): Promise<QaRecordItem> {
   return request<QaRecordItem>(`/api/qa-records/${id}`)
