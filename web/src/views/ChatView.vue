@@ -28,11 +28,21 @@ async function scrollToBottom() {
   if (listRef.value) listRef.value.scrollTop = listRef.value.scrollHeight
 }
 
-// 消息数量或最后一条内容变化时滚到底
+// 最后一条消息任意可见内容变化都滚到底：
+// 包括正文增量、检索阶段追加、引用到达、统计行出现，避免「等答案出来才滚下去」
 watch(
   () => {
     const msgs = store.activeSession?.messages ?? []
-    return [msgs.length, msgs[msgs.length - 1]?.content, msgs[msgs.length - 1]?.status]
+    const last = msgs[msgs.length - 1]
+    return [
+      msgs.length,
+      last?.id,
+      last?.status,
+      last?.content,
+      last?.stages.length ?? 0,
+      last?.citations.length ?? 0,
+      last?.statistics != null,
+    ]
   },
   scrollToBottom,
   { deep: false },
