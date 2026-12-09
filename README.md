@@ -175,6 +175,11 @@ server/
 - 智能问答：`POST /api/chat/completions`，请求体 `{ "messages": [{ "role": "user", "content": "…" }], "stream": true, "advanced_config": { … } }`，多轮会话通过 `x-session-id` 头透传；响应为 SSE（`stream: true`），按 `message.type` 分派：`progress` / `text`（增量 token）/ `text_citations`（全文）/ `doc_citations`（引用）/ `statistics`（统计）
 - 引用结构：真实接口的 `doc_citations` 为 `[{ "query", "documents": [ { metadata, page_content, type } ] }]` 包装结构，标题取 `metadata.file_title`（回退 `metadata.doc_ref.title` / `metadata.name`），页码取 `metadata.doc_ref.pageIndex`，前端已做归一化处理
 
+## 构建缓存说明
+
+- Docker 构建已做分层缓存：\server/src\ 未变化时，后端 Maven 编译打包层直接命中缓存，不会重新编译；只有前端变化时，仅重新构建前端并执行一步轻量的 \jar uf\ 把静态资源注入 jar。
+- 首次构建或修改后端代码后才会重新编译后端；如需强制全量重建：\docker compose build --no-cache\。
+
 ## 部署注意事项
 
 - 生产环境直接部署内嵌前端产物的 fat jar，SFM 凭据只放在后端环境变量中，不进入浏览器产物。

@@ -41,7 +41,7 @@ const columns = [
   { title: '时间', dataIndex: 'loginAt', key: 'loginAt', width: 170 },
   { title: '账号', dataIndex: 'username', key: 'username', width: 200, ellipsis: true },
   { title: '结果', key: 'success', width: 90 },
-  { title: 'IP', dataIndex: 'ip', key: 'ip', width: 150 },
+  { title: 'IP', dataIndex: 'ip', key: 'ip', width: 150, ellipsis: true },
   { title: 'User-Agent', dataIndex: 'userAgent', key: 'userAgent', width: 360, ellipsis: true },
   { title: '说明', dataIndex: 'message', key: 'message', width: 240, ellipsis: true },
 ]
@@ -143,7 +143,8 @@ onMounted(load)
         :data-source="records"
         :loading="loading"
         :pagination="pagination"
-        :scroll="{ x: 'max-content' }"
+        :scroll="{ x: 1210 }"
+        table-layout="fixed"
         row-key="id"
         size="middle"
         @change="onTableChange"
