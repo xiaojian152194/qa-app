@@ -54,7 +54,7 @@ function onRetry() {
       <div ref="listRef" class="message-list">
         <Empty
           v-if="!store.activeSession?.messages.length"
-          description="向高教社知识库提个问题吧"
+          description="向知识库提个问题吧"
           style="margin-top: 15vh"
         />
         <MessageBubble

@@ -1,31 +1,3 @@
-/** ── 接口一：知识库列表 ── */
-export interface KbItem {
-  id: number | string
-  code: string
-  name: string
-  kbType: 1 | 2 | 3 | number
-  description: string
-  projectCode: string
-  disableFlag: 0 | 1 | number
-  createTime: string
-  createUser: string
-  updateTime: string
-  updateUser: string
-}
-
-export interface KbListData {
-  total: number
-  current: number
-  pageSize: number
-  list: KbItem[]
-}
-
-export interface ApiEnvelope<T> {
-  success: boolean
-  errorMsg: string
-  data: T | null
-}
-
 /** ── 分页结构（后端 PageResult：total + 当前页 list） ── */
 export interface PageData<T> {
   total: number
@@ -126,12 +98,26 @@ export interface ChunkPosition {
   textBbox: [number, number, number, number] // [x, y, width, height] 0~1 相对坐标
 }
 
+/** 文档定位信息（真实接口返回在 metadata.doc_ref 中） */
+export interface DocRef {
+  id?: string
+  title?: string
+  pageIndex?: number
+  content?: string
+  llm_content?: string
+  documentUrl?: string
+  chunk_position?: ChunkPosition | ChunkPosition[]
+  [key: string]: unknown
+}
+
 export interface CitationMetadata {
   id?: string
   out_record_id?: string
   file_code?: string
   file_title?: string
   title?: string
+  /** 真实接口常见字段：文档名（如 63947-00），常与 file_title 相同 */
+  name?: string
   pageIndex?: number
   page_content?: string
   llm_content?: string
@@ -141,8 +127,11 @@ export interface CitationMetadata {
   es_score?: number
   normalized_score?: number
   rerank_score?: number
-  score?: number // 0~100 综合展示分
+  /** 真实接口返回的是 ES 原始分（可能 >100），不保证 0~100 */
+  score?: number
   chunk_position?: ChunkPosition | ChunkPosition[]
+  /** 定位信息容器 */
+  doc_ref?: DocRef
   [key: string]: unknown
 }
 
@@ -150,6 +139,15 @@ export interface DocCitation {
   metadata: CitationMetadata
   page_content: string
   type: 'Document' | string
+}
+
+/**
+ * 真实接口的 doc_citations 元素是包装对象：`{ query, documents: DocCitation[] }`。
+ * 早期文档描述为直接的 DocCitation 数组，这里两者都兼容。
+ */
+export interface DocCitationBundle {
+  query?: string
+  documents?: DocCitation[]
 }
 
 export interface Statistics {
@@ -162,7 +160,7 @@ export interface Statistics {
 export interface SseFeatures {
   progress?: string
   search_citations?: SearchCitation[]
-  doc_citations?: DocCitation[]
+  doc_citations?: Array<DocCitation | DocCitationBundle>
   text_citations?: TextCitation[]
   first_token_rt?: number
   tokens_per_sec?: number

@@ -1,6 +1,5 @@
 import { ApiError, StallError } from './errors'
 import { getToken, handleForcePasswordRequired, handleUnauthorized } from './http'
-import { pickBizCode } from './kb'
 import { createSseParser } from './sseParser'
 import type { AdvancedConfig, SseMessage } from './types'
 
@@ -125,7 +124,7 @@ export async function streamCompletion(opts: StreamOptions, handlers: StreamHand
         if (resp.status === 403 && errorMsg.includes('修改初始密码')) {
           await handleForcePasswordRequired()
         }
-        throw new ApiError(resp.status, pickBizCode(body), errorMsg || undefined, errorMsg || undefined)
+        throw new ApiError(resp.status, errorMsg, errorMsg || undefined, errorMsg || undefined)
       }
       await readStream(resp, handlers.onMessage, stall)
       return

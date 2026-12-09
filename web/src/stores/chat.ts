@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { streamCompletion } from '../api/chat'
+import { normalizeCitations } from '../api/citations'
 import { ApiError, StallError } from '../api/errors'
 import { DEFAULT_ADVANCED_CONFIG } from '../config'
 import type { DocCitation, SseMessage } from '../api/types'
@@ -166,7 +167,8 @@ export const useChatStore = defineStore('chat', () => {
         }
         break
       case 'doc_citations':
-        m.citations = f.doc_citations ?? []
+        // 真实接口是 [{query, documents:[...]}] 包装结构，需归一化为扁平文档列表
+        m.citations = normalizeCitations(f.doc_citations)
         break
       case 'statistics':
         m.statistics = {

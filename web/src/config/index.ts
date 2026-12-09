@@ -40,15 +40,3 @@ export function resolveErrorMessage(status: number, bizCode: string): string {
   return `请求失败（HTTP ${status}${bizCode ? ` / ${bizCode}` : ''}）`
 }
 
-export function kbTypeText(kbType: number): string {
-  switch (kbType) {
-    case 1:
-      return '通用知识库'
-    case 2:
-      return '项目知识库'
-    case 3:
-      return '私有知识库'
-    default:
-      return `未知类型(${kbType})`
-  }
-}

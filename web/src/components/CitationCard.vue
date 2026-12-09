@@ -2,24 +2,27 @@
 import { computed, ref } from 'vue'
 import { Progress, Tag, Tooltip } from 'antdv-next'
 import { DownOutlined, FileTextOutlined, UpOutlined } from '@antdv-next/icons'
-import type { ChunkPosition, DocCitation } from '../api/types'
+import {
+  citationContent,
+  citationPage,
+  citationPositions,
+  citationScore,
+  citationTitle,
+} from '../api/citations'
+import type { DocCitation } from '../api/types'
 
 const props = defineProps<{ citation: DocCitation; index: number }>()
 const expanded = ref(false)
 
 const meta = computed(() => props.citation.metadata ?? {})
-const title = computed(() => meta.value.file_title || meta.value.title || '未命名文档')
-const score = computed(() => Math.round(Number(meta.value.score ?? 0)))
+// 真实接口的标题在 file_title / doc_ref.title / name，缺省时退回「文档 N」，不再出现「未命名文档」
+const title = computed(() => citationTitle(props.citation) || `文档 ${props.index + 1}`)
+const page = computed(() => citationPage(props.citation))
+const score = computed(() => citationScore(props.citation))
 const scoreColor = computed(() => (score.value >= 80 ? '#52c41a' : score.value >= 60 ? '#faad14' : '#bfbfbf'))
-const preview = computed(() => {
-  const t = props.citation.page_content ?? ''
-  return t.length > 120 ? `${t.slice(0, 120)}…` : t
-})
-const positions = computed<ChunkPosition[]>(() => {
-  const cp = meta.value.chunk_position
-  if (!cp) return []
-  return Array.isArray(cp) ? cp : [cp]
-})
+const content = computed(() => citationContent(props.citation))
+const preview = computed(() => (content.value.length > 120 ? `${content.value.slice(0, 120)}…` : content.value))
+const positions = computed(() => citationPositions(props.citation))
 const scoreTip = computed(
   () =>
     `向量 ${fmt(meta.value.vec_score)} · 归一化 ${fmt(meta.value.normalized_score)} · 精排 ${fmt(meta.value.rerank_score)}`,
@@ -34,7 +37,7 @@ function fmt(v: unknown): string {
     <div class="head" @click="expanded = !expanded">
       <FileTextOutlined />
       <span class="title">[{{ index + 1 }}] {{ title }}</span>
-      <Tag v-if="meta.pageIndex" color="blue">第 {{ meta.pageIndex }} 页</Tag>
+      <Tag v-if="page" color="blue">第 {{ page }} 页</Tag>
       <Tooltip :title="scoreTip">
         <Progress
           :percent="score"
@@ -49,7 +52,7 @@ function fmt(v: unknown): string {
     </div>
     <div v-if="!expanded" class="preview">{{ preview }}</div>
     <template v-else>
-      <div class="full">{{ citation.page_content }}</div>
+      <div class="full">{{ content }}</div>
       <div v-if="positions.length" class="positions">
         <div class="pos-title">定位信息</div>
         <div v-for="(p, i) in positions" :key="i" class="pos-item">

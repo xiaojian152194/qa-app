@@ -2,7 +2,6 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import ChatView from '../views/ChatView.vue'
 import ForcePasswordView from '../views/ForcePasswordView.vue'
-import KbListView from '../views/KbListView.vue'
 import LoginRecordsView from '../views/LoginRecordsView.vue'
 import LoginView from '../views/LoginView.vue'
 import QaRecordsView from '../views/QaRecordsView.vue'
@@ -15,7 +14,6 @@ export const router = createRouter({
     { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
     { path: '/force-password', name: 'force-password', component: ForcePasswordView },
     { path: '/chat', name: 'chat', component: ChatView },
-    { path: '/kb', name: 'kb', component: KbListView, meta: { admin: true, title: '知识库' } },
     {
       path: '/users',
       name: 'users',

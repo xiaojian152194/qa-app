@@ -10,9 +10,16 @@ import {
   Table,
   Tag,
 } from 'antdv-next'
+import {
+  citationPage as citationPageOf,
+  citationScore as citationScoreOf,
+  citationTitle as citationTitleOf,
+  normalizeCitations,
+} from '../api/citations'
 import { HttpError } from '../api/http'
 import { getQaRecord, listQaRecords } from '../api/records'
-import type { QaCitation, QaRecordItem } from '../api/records'
+import type { QaRecordItem } from '../api/records'
+import type { DocCitation, DocCitationBundle } from '../api/types'
 
 const { message } = AApp.useApp()
 
@@ -119,7 +126,7 @@ const detailLoading = ref(false)
 const detail = ref<QaRecordItem | null>(null)
 
 interface CitationView {
-  list: QaCitation[]
+  list: DocCitation[]
   raw: string
 }
 
@@ -128,27 +135,27 @@ const citationView = computed<CitationView>(() => {
   if (!raw) return { list: [], raw: '' }
   try {
     const parsed: unknown = JSON.parse(raw)
-    if (Array.isArray(parsed)) return { list: parsed as QaCitation[], raw: '' }
+    if (Array.isArray(parsed)) {
+      const list = normalizeCitations(parsed as Array<DocCitation | DocCitationBundle>)
+      // 解析成功但无有效文档时，退回原文展示，便于排查
+      return { list, raw: list.length ? '' : '' }
+    }
   } catch {
     // 解析失败时按原文展示
   }
   return { list: [], raw }
 })
 
-function citationTitle(citation: QaCitation): string {
-  const meta = citation.metadata
-  return meta?.file_title || meta?.title || '未命名文档'
+function citationTitle(citation: DocCitation): string {
+  return citationTitleOf(citation) || '未知文档'
 }
 
-function citationPage(citation: QaCitation): number | undefined {
-  const page = citation.metadata?.pageIndex
-  return typeof page === 'number' ? page : undefined
+function citationPage(citation: DocCitation): number | undefined {
+  return citationPageOf(citation)
 }
 
-function citationScore(citation: QaCitation): string {
-  const meta = citation.metadata
-  const score = meta?.score ?? meta?.rerank_score ?? meta?.vec_score
-  return typeof score === 'number' ? String(Math.round(score * 100) / 100) : '—'
+function citationScore(citation: DocCitation): string {
+  return String(citationScoreOf(citation))
 }
 
 async function openDetail(record: QaRecordItem): Promise<void> {

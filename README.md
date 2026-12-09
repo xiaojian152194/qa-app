@@ -1,6 +1,6 @@
 # 高教社智能问答平台
 
-面向高教社语料库的 RAG 智能问答 Web 应用。经典对话式流式问答 + 知识库列表浏览，支持 JWT 登录、角色权限与管理员后台。
+面向高教社语料库的 RAG 智能问答 Web 应用。经典对话式流式问答，支持 JWT 登录、角色权限与管理员后台。
 
 ## 架构
 
@@ -12,11 +12,11 @@ Spring Boot 2.7（Java 8，单进程）
   ├─ 静态资源：内嵌前端 dist（SPA history fallback）
   ├─ /api/**：JWT 鉴权 + 角色校验
   ├─ MySQL 8：用户、问答记录、登录记录
-  └─ SFM 网关：知识库列表、SSE 问答（密钥仅在服务端）
+  └─ SFM 网关：SSE 问答（密钥仅在服务端）
 ```
 
 - 前端：Vue 3（`<script setup>` + TypeScript）+ [antdv-next](https://www.antdv-next.com) + Pinia + Vue Router + Vite
-- 后端：Spring Boot 2.7（Java 8），代理 SFM 平台知识库列表与 SSE 问答接口，MySQL 存储用户、问答与登录记录
+- 后端：Spring Boot 2.7（Java 8），代理 SFM 平台 SSE 问答接口，MySQL 存储用户、问答与登录记录
 - 部署：前端构建产物复制进后端 jar，单进程即单镜像；浏览器产物不含任何 SFM 密钥
 
 ## 快速开始（Docker Compose）
@@ -73,7 +73,7 @@ pnpm install
 pnpm dev
 ```
 
-浏览器打开 <http://localhost:5173>。开发态需要同时启动后端（8999）与 `pnpm dev`；登录、问答、知识库等接口全部由后端处理。
+浏览器打开 <http://localhost:5173>。开发态需要同时启动后端（8999）与 `pnpm dev`；登录、问答等接口全部由后端处理。
 
 也可以把前端产物并入 jar，单进程运行：
 
@@ -105,7 +105,7 @@ java -jar target/qa-server-1.0.0.jar
 | `SFM_BASE_URL` | `https://ai-yuliao.hep.com.cn` | SFM 网关地址 |
 | `SFM_APP_KEY` | 空 | SFM API Key（Bearer Token） |
 | `SFM_APP_CODE` | 空 | SFM 应用编码 appCode |
-| `SFM_WORKSPACE_CODE` | 空 | SFM 工作空间编码，知识库列表接口必填 |
+| `SFM_WORKSPACE_CODE` | 空 | SFM 工作空间编码（后端知识库代理接口使用，前端已不展示知识库） |
 | `APP_CHAT_CONCURRENCY` | `8` | 问答并发上限 |
 | `APP_CHAT_READ_TIMEOUT_SECONDS` | `30` | 问答读取超时（秒） |
 
@@ -119,7 +119,6 @@ java -jar target/qa-server-1.0.0.jar
 | 功能 | 普通用户（`user`） | 管理员（`admin`） |
 | --- | --- | --- |
 | 智能问答（流式回答、多轮会话、引用） | ✅ | ✅ |
-| 知识库列表 | ❌ | ✅ |
 | 问答记录 | ❌ | ✅ |
 | 登录记录 | ❌ | ✅ |
 | 用户管理（新增/编辑/禁用/删除/重置密码） | ❌ | ✅ |
@@ -142,7 +141,7 @@ web/
 │   ├── stores/         # 登录态与聊天会话状态（Pinia）
 │   ├── utils/          # Markdown 渲染
 │   ├── components/     # 输入框/会话侧栏/进度/引用卡片/气泡
-│   ├── views/          # 聊天、知识库、用户管理、问答/登录记录、登录页
+│   ├── views/          # 聊天、用户管理、问答/登录记录、登录页
 │   ├── router/         # 路由与登录/角色守卫
 │   ├── App.vue
 │   └── main.ts
@@ -170,12 +169,11 @@ server/
 | 前端请求 | 后端行为 |
 | --- | --- |
 | `/api/chat/completions` | 校验登录态后代理 SFM 问答接口，SSE 流式透传并落库 |
-| `/api/kb/list` | 代理 SFM 知识库列表接口（仅管理员） |
 | `/api/auth/*`、`/api/users`、`/api/qa-records`、`/api/login-records` | 后端本地接口（JWT + 角色校验） |
 | `/api/health` | 健康检查，返回 `{"success":true,"data":{"status":"UP"}}` |
 
-- 知识库列表：`POST /api/kb/list`，请求体 `{ "pageIndex": 1, "pageSize": 10 }`
 - 智能问答：`POST /api/chat/completions`，请求体 `{ "messages": [{ "role": "user", "content": "…" }], "stream": true, "advanced_config": { … } }`，多轮会话通过 `x-session-id` 头透传；响应为 SSE（`stream: true`），按 `message.type` 分派：`progress` / `text`（增量 token）/ `text_citations`（全文）/ `doc_citations`（引用）/ `statistics`（统计）
+- 引用结构：真实接口的 `doc_citations` 为 `[{ "query", "documents": [ { metadata, page_content, type } ] }]` 包装结构，标题取 `metadata.file_title`（回退 `metadata.doc_ref.title` / `metadata.name`），页码取 `metadata.doc_ref.pageIndex`，前端已做归一化处理
 
 ## 部署注意事项
 

@@ -16,7 +16,6 @@ const theme = { token: { colorPrimary: '#5b5bd6' } }
 /** 导航 key -> 路由，admin 与 user 共用同一份映射 */
 const PATH_BY_KEY: Record<string, string> = {
   chat: '/chat',
-  kb: '/kb',
   'qa-records': '/qa-records',
   'login-records': '/login-records',
   users: '/users',
@@ -28,7 +27,6 @@ const menuItems = computed<NonNullable<MenuProps['items']>>(() => {
   const items: NonNullable<MenuProps['items']> = [{ key: 'chat', label: '智能问答' }]
   if (auth.isAdmin) {
     items.push(
-      { key: 'kb', label: '知识库' },
       { key: 'qa-records', label: '问答记录' },
       { key: 'login-records', label: '登录记录' },
       { key: 'users', label: '用户管理' },
