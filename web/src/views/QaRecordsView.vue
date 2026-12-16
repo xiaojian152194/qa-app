@@ -12,6 +12,7 @@ import {
   Tag,
 } from 'antdv-next'
 import {
+  citationContent as citationContentOf,
   citationPage as citationPageOf,
   citationScore as citationScoreOf,
   citationTitle as citationTitleOf,
@@ -139,7 +140,7 @@ const citationView = computed<CitationView>(() => {
     if (Array.isArray(parsed)) {
       const list = normalizeCitations(parsed as Array<DocCitation | DocCitationBundle>)
       // 解析成功但无有效文档时，退回原文展示，便于排查
-      return { list, raw: list.length ? '' : '' }
+      return { list, raw: list.length ? '' : raw }
     }
   } catch {
     // 解析失败时按原文展示
@@ -157,6 +158,10 @@ function citationPage(citation: DocCitation): number | undefined {
 
 function citationScore(citation: DocCitation): string {
   return String(citationScoreOf(citation))
+}
+
+function citationContent(citation: DocCitation): string {
+  return citationContentOf(citation) || '（无引用内容）'
 }
 
 async function openDetail(record: QaRecordItem): Promise<void> {
@@ -374,8 +379,8 @@ onMounted(load)
                 </Tag>
                 <span class="citation-score">score {{ citationScore(citation) }}</span>
               </div>
-              <div v-if="citation.page_content" class="citation-content">
-                {{ citation.page_content }}
+              <div class="citation-content">
+                {{ citationContent(citation) }}
               </div>
             </div>
           </div>
@@ -540,13 +545,10 @@ onMounted(load)
 
 .citation-content {
   margin-top: 6px;
-  overflow: hidden;
   font-size: 13px;
   line-height: 1.7;
   color: #666b80;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: pre-wrap;
   word-break: break-word;
 }
 

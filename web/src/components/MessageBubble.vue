@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Alert, Avatar, Button } from 'antdv-next'
 import { RobotOutlined, UserOutlined } from '@antdv-next/icons'
 import ProgressStage from './ProgressStage.vue'
@@ -12,6 +12,14 @@ const emit = defineEmits<{ retry: [] }>()
 
 const isUser = computed(() => props.message.role === 'user')
 const html = computed(() => renderMarkdown(props.message.content))
+// 参考来源区域：刷新历史消息默认收起，流式结束后也收起
+const citationsExpanded = ref(props.message.status === 'streaming')
+watch(
+  () => props.message.status,
+  status => {
+    citationsExpanded.value = status === 'streaming'
+  },
+)
 const showEmptyHint = computed(
   () =>
     !isUser.value &&
@@ -40,13 +48,18 @@ const statsLine = computed(() => {
           <div v-if="html" class="markdown" v-html="html" />
           <div v-else-if="message.status === 'streaming'" class="pending">正在生成…</div>
           <div v-if="message.citations.length" class="citations">
-            <div class="cit-title">参考来源（{{ message.citations.length }}）</div>
-            <CitationCard
-              v-for="(c, i) in message.citations"
-              :key="i"
-              :citation="c"
-              :index="i"
-            />
+            <div class="cit-title" @click="citationsExpanded = !citationsExpanded">
+              参考来源（{{ message.citations.length }}）
+              <span class="cit-toggle">{{ citationsExpanded ? '收起' : '展开' }}</span>
+            </div>
+            <template v-if="citationsExpanded">
+              <CitationCard
+                v-for="(c, i) in message.citations"
+                :key="i"
+                :citation="c"
+                :index="i"
+              />
+            </template>
           </div>
           <div v-if="showEmptyHint" class="empty-hint">未检索到引用来源，可换个问法试试</div>
           <Alert
@@ -103,6 +116,15 @@ const statsLine = computed(() => {
 .cit-title {
   font-size: 13px;
   color: #999;
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cit-toggle {
+  font-size: 12px;
+  color: #b0b0b0;
 }
 .stats {
   margin-top: 8px;

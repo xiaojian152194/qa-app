@@ -3,13 +3,14 @@ import { computed, ref, watch } from 'vue'
 import { CheckCircleFilled, LoadingOutlined } from '@antdv-next/icons'
 
 const props = defineProps<{ stages: string[]; streaming: boolean }>()
-const expanded = ref(true)
+// 刷新页面/历史消息默认收起，仅正在流式输出时展开
+const expanded = ref(props.streaming)
 
 // 流结束后自动收起
 watch(
   () => props.streaming,
   v => {
-    if (!v) expanded.value = false
+    expanded.value = v
   },
 )
 
