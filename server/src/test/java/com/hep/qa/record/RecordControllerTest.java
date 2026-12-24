@@ -105,7 +105,9 @@ class RecordControllerTest {
         jdbcTemplate.update("DELETE FROM login_record WHERE user_id = ?", LOGIN_USER_ID);
 
         long namedUserId = userRepository.findByUsername(NAMED_USERNAME).getId();
+        long normalUserId = userRepository.findByUsername(NORMAL_USERNAME).getId();
         jdbcTemplate.update("DELETE FROM qa_record WHERE user_id = ?", namedUserId);
+        jdbcTemplate.update("DELETE FROM qa_record WHERE user_id = ?", normalUserId);
 
         qaOlderId = insertQaRecord("旧问题 " + KEYWORD, "旧答案", QA_OLDER_TIME);
         qaNewerId = insertQaRecord("新问题 " + KEYWORD, "新答案", QA_NEWER_TIME);
@@ -269,6 +271,30 @@ class RecordControllerTest {
         mockMvc.perform(get("/api/login-records").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errorMsg").value("无权限访问"));
+    }
+
+    @Test
+    void myHistoryReturnsOnlyCurrentUserRecordsWithCitations() throws Exception {
+        long normalId = userRepository.findByUsername(NORMAL_USERNAME).getId();
+        long ownId = insertQaRecordFor(normalId, NORMAL_USERNAME,
+                "我的历史问题 " + KEYWORD, "我的历史答案", QA_NEWER_TIME);
+
+        String token = loginAs(NORMAL_USERNAME, NORMAL_PASSWORD);
+        mockMvc.perform(get("/api/chat/history")
+                        .header("Authorization", "Bearer " + token)
+                        .param("limit", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value((int) ownId))
+                .andExpect(jsonPath("$.data[0].question").value("我的历史问题 " + KEYWORD))
+                .andExpect(jsonPath("$.data[0].answer").value("我的历史答案"))
+                .andExpect(jsonPath("$.data[0].citationsJson").value(CITATIONS_JSON))
+                .andExpect(jsonPath("$.data[0].username").value(NORMAL_USERNAME));
+
+        // 未登录不可访问
+        mockMvc.perform(get("/api/chat/history"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

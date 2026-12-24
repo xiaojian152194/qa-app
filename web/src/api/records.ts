@@ -7,7 +7,7 @@ export interface QaRecordItem {
   id: number
   userId: number
   username: string
-  sessionId: string
+  sessionId: string | null
   serverSessionId?: string | null
   question: string
   answer: string
@@ -110,6 +110,11 @@ export function batchDeleteQaRecords(ids: number[]): Promise<number> {
 /** 删除全部问答记录（仅 admin），返回实际删除条数 */
 export function deleteAllQaRecords(): Promise<number> {
   return request<number>('/api/qa-records', { method: 'DELETE' })
+}
+
+/** 当前登录用户自己的问答历史（跨设备同步用） */
+export function listMyHistory(limit = 200): Promise<QaRecordItem[]> {
+  return request<QaRecordItem[]>(`/api/chat/history?limit=${limit}`)
 }
 
 /** 问答记录详情（含 citationsJson） */

@@ -511,4 +511,30 @@ onMounted(load)
   line-height: 1.7;
   color: #7c819b;
 }
+@media (max-width: 768px) {
+  .admin-page {
+    padding: 12px;
+  }
+  .page-card {
+    padding: 14px 12px 16px;
+    border-radius: 10px;
+  }
+  .page-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .toolbar {
+    gap: 8px;
+  }
+  .toolbar-search {
+    width: 100% !important;
+  }
+  .toolbar :deep(.ant-btn) {
+    flex: 1 1 auto;
+  }
+  .row-actions {
+    flex-wrap: nowrap;
+  }
+}
 </style>

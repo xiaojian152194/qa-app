@@ -4,12 +4,14 @@ import { useRoute, useRouter } from 'vue-router'
 import zhCN from 'antdv-next/locale/zh_CN'
 import { App as AApp, ConfigProvider, Dropdown, Layout, LayoutHeader, Menu } from 'antdv-next'
 import type { MenuInfo, MenuProps } from 'antdv-next'
-import { DownOutlined, UserOutlined } from '@antdv-next/icons'
+import { DownOutlined, MenuOutlined, UserOutlined } from '@antdv-next/icons'
 import { useAuthStore } from './stores/auth'
+import { useIsMobile } from './utils/viewport'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const isMobile = useIsMobile()
 
 const theme = { token: { colorPrimary: '#5b5bd6' } }
 
@@ -51,6 +53,11 @@ const userMenu = computed(() => ({
   onClick: onUserMenuClick,
 }))
 
+const navMenu = computed(() => ({
+  items: menuItems.value,
+  onClick: onMenuClick,
+}))
+
 function onMenuClick(info: MenuInfo): void {
   const path = PATH_BY_KEY[String(info.key)]
   if (path && path !== route.path) void router.push(path)
@@ -83,6 +90,7 @@ onMounted(() => {
         <LayoutHeader class="app-header">
           <div class="logo">高教社智能问答平台</div>
           <Menu
+            v-if="!isMobile"
             class="app-menu"
             :selected-keys="selectedKeys"
             :items="menuItems"
@@ -90,6 +98,11 @@ onMounted(() => {
             mode="horizontal"
             @click="onMenuClick"
           />
+          <Dropdown v-else :menu="navMenu" placement="bottomLeft" :trigger="['click']">
+            <button class="mobile-menu-trigger" type="button" aria-label="打开菜单">
+              <MenuOutlined />
+            </button>
+          </Dropdown>
           <Dropdown :menu="userMenu" placement="bottomRight">
             <button class="user-trigger" type="button">
               <UserOutlined />
@@ -108,6 +121,8 @@ onMounted(() => {
 <style scoped>
 .app-layout {
   height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .app-header {
@@ -127,6 +142,24 @@ onMounted(() => {
 .app-menu {
   flex: 1;
   min-width: 0;
+}
+
+.mobile-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-left: auto;
+  color: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+}
+
+.mobile-menu-trigger:hover {
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .user-trigger {
@@ -157,5 +190,32 @@ onMounted(() => {
 .user-arrow {
   font-size: 10px;
   opacity: 0.7;
+}
+
+@media (max-width: 768px) {
+  .app-header {
+    gap: 8px;
+    height: 52px;
+    line-height: 52px;
+    padding: 0 10px;
+  }
+
+  .logo {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 56vw;
+    font-size: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .user-name,
+  .user-arrow {
+    display: none;
+  }
+
+  .user-trigger {
+    padding: 6px;
+  }
 }
 </style>

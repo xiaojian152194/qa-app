@@ -22,8 +22,10 @@ import { HttpError } from '../api/http'
 import { getQaRecord, deleteQaRecord, batchDeleteQaRecords, deleteAllQaRecords, listQaRecords } from '../api/records'
 import type { QaRecordItem } from '../api/records'
 import type { DocCitation, DocCitationBundle } from '../api/types'
+import { useIsMobile } from '../utils/viewport'
 
 const { message } = AApp.useApp()
+const isMobile = useIsMobile()
 
 const loading = ref(false)
 const records = ref<QaRecordItem[]>([])
@@ -334,7 +336,7 @@ onMounted(load)
       </Table>
     </div>
 
-    <Drawer v-model:open="detailOpen" title="问答详情" :width="720" placement="right">
+    <Drawer v-model:open="detailOpen" title="问答详情" :width="isMobile ? '100%' : 720" placement="right">
       <div v-if="detailLoading" class="detail-loading">加载中…</div>
       <div v-else-if="detail" class="detail-body">
         <div class="detail-meta">
@@ -573,5 +575,43 @@ onMounted(load)
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: bottom;
+}
+@media (max-width: 768px) {
+  .admin-page {
+    padding: 12px;
+  }
+  .page-card {
+    padding: 14px 12px 16px;
+    border-radius: 10px;
+  }
+  .page-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .toolbar {
+    gap: 8px;
+  }
+  .toolbar-search,
+  .toolbar-number {
+    width: 100% !important;
+  }
+  .toolbar :deep(.ant-picker),
+  .toolbar :deep(.ant-select) {
+    width: 100% !important;
+  }
+  .toolbar :deep(.ant-btn) {
+    flex: 1 1 auto;
+  }
+  .toolbar-spacer {
+    display: none;
+  }
+  .detail-meta {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .citation-head {
+    align-items: flex-start;
+  }
 }
 </style>

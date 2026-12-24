@@ -3,6 +3,8 @@ import { computed, ref } from 'vue'
 import { streamCompletion } from '../api/chat'
 import { normalizeCitations } from '../api/citations'
 import { ApiError, StallError } from '../api/errors'
+import { listMyHistory } from '../api/records'
+import type { QaRecordItem } from '../api/records'
 import { DEFAULT_ADVANCED_CONFIG } from '../config'
 import type { DocCitation, SseMessage } from '../api/types'
 
@@ -79,6 +81,116 @@ export const useChatStore = defineStore('chat', () => {
       }
     } catch {
       // 本地数据损坏则忽略
+    }
+  }
+
+  function parseRecordTime(value: string | null | undefined, fallback: number): number {
+    if (!value) return fallback
+    const time = new Date(value.replace(' ', 'T')).getTime()
+    return Number.isFinite(time) ? time : fallback
+  }
+
+  function parseCitations(raw: string | null | undefined): DocCitation[] {
+    if (!raw) return []
+    try {
+      const parsed = JSON.parse(raw) as unknown
+      return normalizeCitations(Array.isArray(parsed) ? parsed : [])
+    } catch {
+      return []
+    }
+  }
+
+  /** 把服务端记录按 SFM 会话 id 分组，重建本地会话结构 */
+  function remoteRecordsToSessions(records: QaRecordItem[]): ChatSession[] {
+    const grouped = new Map<string, QaRecordItem[]>()
+    for (const record of records) {
+      const key = record.serverSessionId || record.sessionId || `record-${record.id}`
+      const list = grouped.get(key)
+      if (list) list.push(record)
+      else grouped.set(key, [record])
+    }
+
+    const result: ChatSession[] = []
+    for (const [key, rows] of grouped) {
+      rows.sort((a, b) => {
+        const diff = parseRecordTime(a.createdAt, 0) - parseRecordTime(b.createdAt, 0)
+        return diff !== 0 ? diff : a.id - b.id
+      })
+      const first = rows[0]
+      const last = rows[rows.length - 1]
+      const messages: ChatMessage[] = []
+      for (const record of rows) {
+        messages.push({
+          id: `remote-user-${record.id}`,
+          role: 'user',
+          content: record.question || '',
+          stages: [],
+          citations: [],
+          status: 'done',
+        })
+        const hasStats =
+          record.firstTokenRt != null ||
+          record.tokensPerSec != null ||
+          record.totalTokens != null ||
+          record.costMs != null
+        messages.push({
+          id: `remote-assistant-${record.id}`,
+          role: 'assistant',
+          content: record.answer || '',
+          stages: [],
+          citations: parseCitations(record.citationsJson),
+          statistics: hasStats
+            ? {
+                firstTokenRt: Number(record.firstTokenRt ?? 0),
+                tokensPerSec: Number(record.tokensPerSec ?? 0),
+                totalTokens: Number(record.totalTokens ?? 0),
+                responseTime: Number(record.costMs ?? 0),
+              }
+            : undefined,
+          status: record.status === 'error' ? 'error' : 'done',
+          error: record.status === 'error' ? record.errorMsg || '回答失败' : undefined,
+        })
+      }
+      result.push({
+        id: `remote-${key}`,
+        serverSessionId: key.startsWith('record-') ? undefined : key,
+        title: (first?.question || '历史对话').slice(0, MAX_TITLE_LEN),
+        messages,
+        createdAt: parseRecordTime(first?.createdAt, Date.now()),
+        updatedAt: parseRecordTime(last?.createdAt, Date.now()),
+      })
+    }
+    return result
+  }
+
+  /** 合并服务端历史：本地已有的同一会话不重复导入，手机等新设备可直接看到历史 */
+  function mergeRemoteHistory(records: QaRecordItem[]) {
+    const remoteSessions = remoteRecordsToSessions(records)
+    let changed = false
+    for (const remote of remoteSessions) {
+      const exists = sessions.value.some(
+        s => s.id === remote.id || (remote.serverSessionId && s.serverSessionId === remote.serverSessionId),
+      )
+      if (!exists) {
+        sessions.value.push(remote)
+        changed = true
+      }
+    }
+    if (!changed) return
+    sessions.value.sort((a, b) => b.updatedAt - a.updatedAt)
+    if (!activeId.value || !sessions.value.some(s => s.id === activeId.value)) {
+      activeId.value = sessions.value[0]?.id ?? ''
+    }
+    persist()
+  }
+
+  /** 拉取当前用户的服务端问答历史并合并到本地会话 */
+  async function syncHistory() {
+    try {
+      const records = await listMyHistory(200)
+      mergeRemoteHistory(records)
+    } catch {
+      // 历史同步失败不影响当前问答功能
     }
   }
 
@@ -289,6 +401,8 @@ export const useChatStore = defineStore('chat', () => {
     onSseMessage,
     finishAssistantMessage,
     loadFromStorage,
+    mergeRemoteHistory,
+    syncHistory,
     send,
     retry,
     stop,

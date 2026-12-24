@@ -241,4 +241,17 @@ function goChat(): void {
 .force-back {
   margin-top: 8px;
 }
+@media (max-width: 480px) {
+  .force-page {
+    align-items: flex-start;
+    padding: 20px 12px;
+  }
+  .force-card {
+    padding: 24px 18px 18px;
+    border-radius: 14px;
+  }
+  .force-title {
+    font-size: 20px;
+  }
+}
 </style>

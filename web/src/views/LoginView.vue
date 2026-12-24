@@ -152,6 +152,7 @@ function onCompositionEnd(): void {
   width: 100%;
   max-width: 100vw;
   height: 100vh;
+  height: 100dvh;
   min-height: 100vh;
   overflow: hidden;
   background: #fff;

@@ -79,6 +79,8 @@ function fmt(v: unknown): string {
   cursor: pointer;
 }
 .title {
+  flex: 1 1 auto;
+  min-width: 0;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -104,5 +106,28 @@ function fmt(v: unknown): string {
   padding-top: 6px;
   color: #999;
   font-size: 12px;
+}
+@media (max-width: 768px) {
+  .citation-card {
+    padding: 8px 10px;
+  }
+  .head {
+    gap: 6px;
+  }
+  .head :deep(.ant-tag) {
+    margin-inline-end: 0;
+    font-size: 11px;
+  }
+  .head :deep(.ant-progress) {
+    width: 56px !important;
+    flex-shrink: 0;
+  }
+  .score {
+    min-width: 20px;
+    font-size: 12px;
+  }
+  .full {
+    font-size: 13px;
+  }
 }
 </style>

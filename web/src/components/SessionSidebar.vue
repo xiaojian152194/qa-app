@@ -112,4 +112,12 @@ function menuOf(sessionId: string | number) {
 .sidebar :deep(.ant-menu-item:hover .more) {
   visibility: visible;
 }
+@media (max-width: 768px) {
+  .more {
+    visibility: visible;
+  }
+  .sidebar {
+    padding: 0 10px;
+  }
+}
 </style>

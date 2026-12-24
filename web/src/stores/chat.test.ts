@@ -13,6 +13,7 @@ class MemStorage {
 ;(globalThis as Record<string, unknown>).sessionStorage = new MemStorage()
 
 import { useChatStore, type DocCitationFixture } from './chat'
+import type { QaRecordItem } from '../api/records'
 
 const citation: DocCitationFixture = {
   metadata: { file_title: '香料植物.pdf', pageIndex: 3, score: 86 },
@@ -189,5 +190,92 @@ describe('useChatStore', () => {
     s.deleteSession(b.id)
     expect(s.sessions.map(x => x.id)).toEqual([a.id])
     expect(s.activeSession?.id).toBe(a.id)
+  })
+
+  it('合并服务端历史：按会话分组、解析引用并避免重复导入', () => {
+    const s = useChatStore()
+    s.setOwner(1)
+    s.loadFromStorage()
+    const citationsJson = JSON.stringify([{ query: '问题一', documents: [citation] }])
+    const records: QaRecordItem[] = [
+      {
+        id: 1,
+        userId: 1,
+        username: 'admin@inspur.com',
+        sessionId: 'S1',
+        serverSessionId: 'S1',
+        question: '问题一',
+        answer: '回答一',
+        citationsJson,
+        model: 'qwen',
+        promptTokens: 1,
+        completionTokens: 2,
+        totalTokens: 3,
+        firstTokenRt: 100,
+        tokensPerSec: 5,
+        costMs: 1000,
+        status: 'success',
+        errorMsg: null,
+        createdAt: '2026-12-09 10:00:00',
+        finishedAt: '2026-12-09 10:00:01',
+      },
+      {
+        id: 2,
+        userId: 1,
+        username: 'admin@inspur.com',
+        sessionId: 'S1',
+        serverSessionId: 'S1',
+        question: '问题二',
+        answer: '回答二',
+        citationsJson: null,
+        model: 'qwen',
+        promptTokens: 1,
+        completionTokens: 2,
+        totalTokens: 3,
+        firstTokenRt: 120,
+        tokensPerSec: 5,
+        costMs: 1000,
+        status: 'success',
+        errorMsg: null,
+        createdAt: '2026-12-09 10:01:00',
+        finishedAt: '2026-12-09 10:01:01',
+      },
+      {
+        id: 3,
+        userId: 1,
+        username: 'admin@inspur.com',
+        sessionId: null,
+        serverSessionId: 'S2',
+        question: '另一个会话',
+        answer: '回答三',
+        citationsJson: null,
+        model: 'qwen',
+        promptTokens: 1,
+        completionTokens: 2,
+        totalTokens: 3,
+        firstTokenRt: 80,
+        tokensPerSec: 5,
+        costMs: 900,
+        status: 'error',
+        errorMsg: '超时',
+        createdAt: '2026-12-09 09:00:00',
+        finishedAt: null,
+      },
+    ]
+
+    s.mergeRemoteHistory(records)
+    expect(s.sessions).toHaveLength(2)
+    const session1 = s.sessions.find(x => x.serverSessionId === 'S1')
+    expect(session1?.title).toBe('问题一')
+    expect(session1?.messages).toHaveLength(4)
+    expect(session1?.messages[1]?.citations).toHaveLength(1)
+    expect(session1?.messages[1]?.statistics?.firstTokenRt).toBe(100)
+    const session2 = s.sessions.find(x => x.serverSessionId === 'S2')
+    expect(session2?.messages[1]?.status).toBe('error')
+
+    // 重复同步不会重复导入
+    s.mergeRemoteHistory(records)
+    expect(s.sessions).toHaveLength(2)
+    expect(s.activeSession).toBeTruthy()
   })
 })

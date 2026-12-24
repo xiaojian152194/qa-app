@@ -173,4 +173,35 @@ const statsLine = computed(() => {
   border: 1px solid #ddd;
   padding: 4px 10px;
 }
+@media (max-width: 768px) {
+  .row {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .row :deep(.ant-avatar) {
+    width: 28px;
+    height: 28px;
+    line-height: 28px;
+    font-size: 14px;
+  }
+  .bubble-wrap {
+    max-width: calc(100% - 38px);
+  }
+  .bubble {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+  .stats {
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .markdown :deep(table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .markdown :deep(img) {
+    max-width: 100%;
+  }
+}
 </style>

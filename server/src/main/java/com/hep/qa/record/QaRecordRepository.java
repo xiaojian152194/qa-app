@@ -65,6 +65,21 @@ public class QaRecordRepository {
     }
 
     /**
+     * 查询某个用户自己的问答历史（含引用原文），按时间正序，供前端重建会话。
+     *
+     * <p>只返回已结束的记录；pending 记录可能来自仍在流式输出或异常中断的请求。</p>
+     */
+    public List<QaRecordEntity> listByUser(long userId, int limit) {
+        return jdbcTemplate.query(
+                "SELECT " + SELECT_COLUMNS + " FROM qa_record "
+                        + "WHERE user_id = ? AND status <> 'pending' "
+                        + "ORDER BY created_at ASC, id ASC LIMIT ?",
+                ROW_MAPPER,
+                userId,
+                limit);
+    }
+
+    /**
      * 删除一条问答记录。
      *
      * @return 实际删除的行数（0 表示不存在）
