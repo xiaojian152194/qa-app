@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { App as AApp, Button, Input } from 'antdv-next'
 import { LockOutlined } from '@antdv-next/icons'
@@ -9,6 +9,7 @@ import { useAuthStore } from '../stores/auth'
 const { message } = AApp.useApp()
 const router = useRouter()
 const auth = useAuthStore()
+const isForced = computed(() => auth.mustChangePassword)
 
 const oldPassword = ref('')
 const newPassword = ref('')
@@ -73,9 +74,15 @@ function goChat(): void {
       <div class="force-icon">
         <LockOutlined />
       </div>
-      <h2 class="force-title">首次登录需修改密码</h2>
+      <h2 class="force-title">{{ isForced ? '首次登录需修改密码' : '修改密码' }}</h2>
       <p class="force-tip">
-        <span class="force-tip-line">为了账号安全，请先修改初始密码后再继续使用平台。</span>
+        <span class="force-tip-line">
+          {{
+            isForced
+              ? '为了账号安全，请先修改初始密码后再继续使用平台。'
+              : '定期修改密码有助于保障账号安全，请输入当前密码并设置新密码。'
+          }}
+        </span>
         <span v-if="auth.user?.displayName" class="force-tip-line force-account">
           当前账号：{{ auth.user.displayName }}
         </span>
@@ -137,7 +144,7 @@ function goChat(): void {
       </Button>
 
       <Button v-if="!auth.mustChangePassword" class="force-back" type="link" block @click="goChat">
-        前往智能问答
+        返回智能问答
       </Button>
     </div>
   </div>

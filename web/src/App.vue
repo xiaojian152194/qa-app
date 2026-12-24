@@ -49,7 +49,10 @@ const selectedKeys = computed(() => {
 const userName = computed(() => auth.user?.displayName || auth.user?.username || '用户')
 
 const userMenu = computed(() => ({
-  items: [{ key: 'logout', label: '退出登录' }],
+  items: [
+    { key: 'change-password', label: '修改密码' },
+    { key: 'logout', label: '退出登录' },
+  ],
   onClick: onUserMenuClick,
 }))
 
@@ -64,7 +67,11 @@ function onMenuClick(info: MenuInfo): void {
 }
 
 function onUserMenuClick(info: MenuInfo): void {
-  if (String(info.key) === 'logout') void auth.logout()
+  const key = String(info.key)
+  if (key === 'logout') void auth.logout()
+  else if (key === 'change-password' && route.path !== '/change-password') {
+    void router.push('/change-password')
+  }
 }
 
 onMounted(() => {

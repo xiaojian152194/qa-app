@@ -13,6 +13,7 @@ export const router = createRouter({
     { path: '/', redirect: '/chat' },
     { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
     { path: '/force-password', name: 'force-password', component: ForcePasswordView },
+    { path: '/change-password', name: 'change-password', component: ForcePasswordView },
     { path: '/chat', name: 'chat', component: ChatView },
     {
       path: '/users',
