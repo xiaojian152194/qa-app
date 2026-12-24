@@ -157,7 +157,7 @@ function menuOf(sessionId: string | number) {
     <Menu v-else :selected-keys="[store.activeId]" :items="items" @click="onMenuClick">
       <template #labelRender="item">
         <span class="session-label">
-          <span v-if="batchMode" class="batch-check" @click.stop>
+          <span v-show="batchMode" class="batch-check" @click.stop>
             <Checkbox
               :checked="selectedIds.includes(String(item.key))"
               @change="toggleSelect(String(item.key))"
@@ -167,9 +167,12 @@ function menuOf(sessionId: string | number) {
         </span>
       </template>
       <template #extraRender="item">
-        <Dropdown v-if="!batchMode" :menu="menuOf(item.key)" :trigger="['click']">
-          <MoreOutlined class="more" @click.stop />
-        </Dropdown>
+        <!-- 始终返回一个元素，避免切换批量模式时 Menu 的 label/extra 结构变化导致标题消失 -->
+        <span v-show="!batchMode">
+          <Dropdown :menu="menuOf(item.key)" :trigger="['click']">
+            <MoreOutlined class="more" @click.stop />
+          </Dropdown>
+        </span>
       </template>
     </Menu>
     <Modal v-model:open="renameOpen" title="重命名会话" ok-text="确定" cancel-text="取消" @ok="confirmRename">
