@@ -14,6 +14,9 @@ public class QaRecordEntity {
 
     private String username;
 
+    /** 前端会话 id：同一会话内的多轮问答共用，用于历史和删除 */
+    private String conversationId;
+
     private String sessionId;
 
     private String serverSessionId;
@@ -51,6 +54,16 @@ public class QaRecordEntity {
 
     private LocalDateTime finishedAt;
 
+    /** 软删除标记：0 正常，1 已删除 */
+    private boolean deleted;
+
+    /** 删除操作人 id / 账号与删除时间 */
+    private Long deletedBy;
+
+    private String deletedByUsername;
+
+    private LocalDateTime deletedAt;
+
     public long getId() {
         return id;
     }
@@ -73,6 +86,14 @@ public class QaRecordEntity {
 
     public void setUsername(String username) {
         this.username = username;
+    }
+
+    public String getConversationId() {
+        return conversationId;
+    }
+
+    public void setConversationId(String conversationId) {
+        this.conversationId = conversationId;
     }
 
     public String getSessionId() {
@@ -201,5 +222,37 @@ public class QaRecordEntity {
 
     public void setFinishedAt(LocalDateTime finishedAt) {
         this.finishedAt = finishedAt;
+    }
+
+    public boolean isDeleted() {
+        return deleted;
+    }
+
+    public void setDeleted(boolean deleted) {
+        this.deleted = deleted;
+    }
+
+    public Long getDeletedBy() {
+        return deletedBy;
+    }
+
+    public void setDeletedBy(Long deletedBy) {
+        this.deletedBy = deletedBy;
+    }
+
+    public String getDeletedByUsername() {
+        return deletedByUsername;
+    }
+
+    public void setDeletedByUsername(String deletedByUsername) {
+        this.deletedByUsername = deletedByUsername;
+    }
+
+    public LocalDateTime getDeletedAt() {
+        return deletedAt;
+    }
+
+    public void setDeletedAt(LocalDateTime deletedAt) {
+        this.deletedAt = deletedAt;
     }
 }

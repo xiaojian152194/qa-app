@@ -6,8 +6,7 @@ import {
   DatePicker,
   Drawer,
   Input,
-  Modal,
-  Popconfirm,
+  Select,
   Table,
   Tag,
 } from 'antdv-next'
@@ -19,7 +18,7 @@ import {
   normalizeCitations,
 } from '../api/citations'
 import { HttpError } from '../api/http'
-import { getQaRecord, deleteQaRecord, batchDeleteQaRecords, deleteAllQaRecords, listQaRecords } from '../api/records'
+import { getQaRecord, listQaRecords } from '../api/records'
 import type { QaRecordItem } from '../api/records'
 import type { DocCitation, DocCitationBundle } from '../api/types'
 import { useIsMobile } from '../utils/viewport'
@@ -31,6 +30,7 @@ const loading = ref(false)
 const records = ref<QaRecordItem[]>([])
 const keyword = ref('')
 const user = ref('')
+const deletedFilter = ref('')
 // RangePicker 的 v-model 值类型是 Dayjs 元组，这里只用于清空，故不关心具体类型
 const rangeDates = ref<any>(null)
 const from = ref('')
@@ -48,10 +48,19 @@ const columns = [
   { title: '用户', key: 'username', width: 170, ellipsis: true },
   { title: '问题', dataIndex: 'question', key: 'question', width: 360, ellipsis: true },
   { title: '状态', key: 'status', width: 100 },
+  { title: '删除状态', key: 'deleted', width: 110 },
+  { title: '删除人', key: 'deletedByUsername', width: 160, ellipsis: true },
+  { title: '删除时间', dataIndex: 'deletedAt', key: 'deletedAt', width: 170 },
   { title: '模型', key: 'model', width: 160, ellipsis: true },
   { title: '耗时(ms)', key: 'costMs', width: 110 },
   { title: '总 Token', key: 'totalTokens', width: 110 },
-  { title: '操作', key: 'action', width: 150 },
+  { title: '操作', key: 'action', width: 80 },
+]
+
+const deletedOptions = [
+  { value: '', label: '删除状态：全部' },
+  { value: 'normal', label: '正常' },
+  { value: 'deleted', label: '已删除' },
 ]
 
 function statusText(status: string): string {
@@ -93,6 +102,7 @@ async function load(): Promise<void> {
       keyword: keyword.value.trim() || undefined,
       from: from.value || undefined,
       to: to.value || undefined,
+      deleted: deletedFilter.value === '' ? undefined : deletedFilter.value === 'deleted',
     })
     records.value = data.list
     pagination.total = data.total
@@ -114,6 +124,7 @@ function resetFilters(): void {
   rangeDates.value = null
   from.value = ''
   to.value = ''
+  deletedFilter.value = ''
   pagination.current = 1
   void load()
 }
@@ -180,69 +191,6 @@ async function openDetail(record: QaRecordItem): Promise<void> {
   }
 }
 
-async function removeRecord(record: QaRecordItem): Promise<void> {
-  try {
-    await deleteQaRecord(record.id)
-    message.success('已删除')
-    // 删除当前页最后一条时回退一页，避免出现空页
-    if (records.value.length === 1 && pagination.current > 1) pagination.current -= 1
-    await load()
-  } catch (e) {
-    message.error(e instanceof HttpError ? e.userMessage : '删除失败')
-  }
-}
-
-const selectedRowKeys = ref<number[]>([])
-
-function onSelectChange(keys: (string | number)[]): void {
-  selectedRowKeys.value = keys.map(Number)
-}
-
-function confirmBatchDelete(): void {
-  const count = selectedRowKeys.value.length
-  if (!count) return
-  Modal.confirm({
-    title: `删除选中的 ${count} 条记录？`,
-    content: '删除后不可恢复。',
-    okText: '删除',
-    okButtonProps: { danger: true },
-    cancelText: '取消',
-    onOk: async () => {
-      try {
-        const deleted = await batchDeleteQaRecords(selectedRowKeys.value)
-        message.success(`已删除 ${deleted} 条`)
-        selectedRowKeys.value = []
-        // 当前页可能被删空，回退一页
-        if (deleted >= records.value.length && pagination.current > 1) pagination.current -= 1
-        await load()
-      } catch (e) {
-        message.error(e instanceof HttpError ? e.userMessage : '批量删除失败')
-      }
-    },
-  })
-}
-
-function confirmDeleteAll(): void {
-  Modal.confirm({
-    title: '删除全部问答记录？',
-    content: '将清空所有用户的问答记录，操作不可恢复，请确认。',
-    okText: '全部删除',
-    okButtonProps: { danger: true },
-    cancelText: '取消',
-    onOk: async () => {
-      try {
-        const deleted = await deleteAllQaRecords()
-        message.success(`已删除全部 ${deleted} 条记录`)
-        selectedRowKeys.value = []
-        pagination.current = 1
-        await load()
-      } catch (e) {
-        message.error(e instanceof HttpError ? e.userMessage : '删除失败')
-      }
-    },
-  })
-}
-
 onMounted(load)
 </script>
 
@@ -252,7 +200,7 @@ onMounted(load)
       <div class="page-head">
         <div>
           <h2 class="page-title">问答记录</h2>
-          <p class="page-desc">查看用户提问、回答与引用来源</p>
+          <p class="page-desc">查看用户提问、回答、引用来源及会话删除审计</p>
         </div>
       </div>
 
@@ -280,15 +228,14 @@ onMounted(load)
           style="width: 260px"
           @change="onRangeChange"
         />
+        <Select
+          v-model:value="deletedFilter"
+          :options="deletedOptions"
+          style="width: 140px"
+          @change="search"
+        />
         <Button type="primary" @click="search">搜索</Button>
         <Button @click="resetFilters">重置</Button>
-        <span class="toolbar-spacer"></span>
-        <Button danger :disabled="selectedRowKeys.length === 0" @click="confirmBatchDelete">
-          批量删除{{ selectedRowKeys.length ? `（${selectedRowKeys.length}）` : '' }}
-        </Button>
-        <Button danger type="primary" ghost :disabled="pagination.total === 0" @click="confirmDeleteAll">
-          全部删除
-        </Button>
       </div>
 
       <Table
@@ -296,8 +243,7 @@ onMounted(load)
         :data-source="records"
         :loading="loading"
         :pagination="pagination"
-        :scroll="{ x: 1330 }"
-        :row-selection="{ selectedRowKeys, onChange: onSelectChange }"
+        :scroll="{ x: 1700 }"
         table-layout="fixed"
         row-key="id"
         size="middle"
@@ -310,6 +256,17 @@ onMounted(load)
           <template v-else-if="column.key === 'status'">
             <Tag :color="statusColor(record.status)">{{ statusText(record.status) }}</Tag>
           </template>
+          <template v-else-if="column.key === 'deleted'">
+            <Tag :color="record.deleted ? 'red' : 'green'">{{ record.deleted ? '已删除' : '正常' }}</Tag>
+          </template>
+          <template v-else-if="column.key === 'deletedByUsername'">
+            <span class="cell-ellipsis" :title="record.deletedByUsername || ''">
+              {{ record.deletedByUsername || '—' }}
+            </span>
+          </template>
+          <template v-else-if="column.key === 'deletedAt'">
+            {{ record.deletedAt || '—' }}
+          </template>
           <template v-else-if="column.key === 'model'">
             <span class="cell-ellipsis" :title="record.model || ''">{{ record.model || '—' }}</span>
           </template>
@@ -321,16 +278,6 @@ onMounted(load)
           </template>
           <template v-else-if="column.key === 'action'">
             <Button type="link" size="small" @click="openDetail(record)">查看</Button>
-            <Popconfirm
-              title="删除该条问答记录？"
-              description="删除后不可恢复"
-              ok-text="删除"
-              cancel-text="取消"
-              :ok-button-props="{ danger: true }"
-              @confirm="removeRecord(record)"
-            >
-              <Button type="link" size="small" danger>删除</Button>
-            </Popconfirm>
           </template>
         </template>
       </Table>
@@ -346,6 +293,16 @@ onMounted(load)
             状态：
             <Tag :color="statusColor(detail.status)">{{ statusText(detail.status) }}</Tag>
           </span>
+          <span>
+            删除状态：
+            <Tag :color="detail.deleted ? 'red' : 'green'">
+              {{ detail.deleted ? '已删除' : '正常' }}
+            </Tag>
+          </span>
+          <span v-if="detail.deleted">
+            删除人：{{ detail.deletedByUsername || detail.deletedBy || '—' }}
+          </span>
+          <span v-if="detail.deleted">删除时间：{{ detail.deletedAt || '—' }}</span>
           <span>模型：{{ detail.model || '—' }}</span>
           <span>耗时：{{ detail.costMs ?? '—' }} ms</span>
           <span>总 Token：{{ detail.totalTokens ?? '—' }}</span>

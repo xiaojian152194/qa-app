@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { streamCompletion } from '../api/chat'
 import { normalizeCitations } from '../api/citations'
 import { ApiError, StallError } from '../api/errors'
-import { listMyHistory } from '../api/records'
+import { deleteMyConversation, listMyHistory } from '../api/records'
 import type { QaRecordItem } from '../api/records'
 import { DEFAULT_ADVANCED_CONFIG } from '../config'
 import type { DocCitation, SseMessage } from '../api/types'
@@ -32,6 +32,8 @@ export interface ChatMessage {
 
 export interface ChatSession {
   id: string
+  /** 服务端会话归组 id：同一会话的多轮问答共用；旧本地会话可能缺失 */
+  conversationId?: string
   serverSessionId?: string
   title: string
   messages: ChatMessage[]
@@ -104,7 +106,8 @@ export const useChatStore = defineStore('chat', () => {
   function remoteRecordsToSessions(records: QaRecordItem[]): ChatSession[] {
     const grouped = new Map<string, QaRecordItem[]>()
     for (const record of records) {
-      const key = record.serverSessionId || record.sessionId || `record-${record.id}`
+      const key =
+        record.conversationId || record.serverSessionId || record.sessionId || `record-${record.id}`
       const list = grouped.get(key)
       if (list) list.push(record)
       else grouped.set(key, [record])
@@ -118,6 +121,11 @@ export const useChatStore = defineStore('chat', () => {
       })
       const first = rows[0]
       const last = rows[rows.length - 1]
+      let serverSessionId: string | undefined
+      for (const row of rows) {
+        if (row.serverSessionId) serverSessionId = row.serverSessionId
+        else if (!serverSessionId && row.sessionId) serverSessionId = row.sessionId
+      }
       const messages: ChatMessage[] = []
       for (const record of rows) {
         messages.push({
@@ -152,8 +160,9 @@ export const useChatStore = defineStore('chat', () => {
         })
       }
       result.push({
-        id: `remote-${key}`,
-        serverSessionId: key.startsWith('record-') ? undefined : key,
+        id: key,
+        conversationId: key,
+        serverSessionId,
         title: (first?.question || '历史对话').slice(0, MAX_TITLE_LEN),
         messages,
         createdAt: parseRecordTime(first?.createdAt, Date.now()),
@@ -168,10 +177,20 @@ export const useChatStore = defineStore('chat', () => {
     const remoteSessions = remoteRecordsToSessions(records)
     let changed = false
     for (const remote of remoteSessions) {
-      const exists = sessions.value.some(
-        s => s.id === remote.id || (remote.serverSessionId && s.serverSessionId === remote.serverSessionId),
+      const existing = sessions.value.find(
+        s =>
+          s.id === remote.id ||
+          (remote.conversationId && s.conversationId === remote.conversationId) ||
+          (remote.serverSessionId && s.serverSessionId === remote.serverSessionId) ||
+          (remote.conversationId && s.serverSessionId === remote.conversationId),
       )
-      if (!exists) {
+      if (existing) {
+        // 旧本地会话补齐会话 id，删除时才能精准定位服务端记录
+        if (!existing.conversationId && remote.conversationId) {
+          existing.conversationId = remote.conversationId
+          changed = true
+        }
+      } else {
         sessions.value.push(remote)
         changed = true
       }
@@ -196,7 +215,15 @@ export const useChatStore = defineStore('chat', () => {
 
   function createSession(): ChatSession {
     const now = Date.now()
-    const sess: ChatSession = { id: uuid(), title: '新对话', messages: [], createdAt: now, updatedAt: now }
+    const id = uuid()
+    const sess: ChatSession = {
+      id,
+      conversationId: id,
+      title: '新对话',
+      messages: [],
+      createdAt: now,
+      updatedAt: now,
+    }
     sessions.value.unshift(sess)
     activeId.value = sess.id
     persist()
@@ -207,9 +234,13 @@ export const useChatStore = defineStore('chat', () => {
     return activeSession.value ?? createSession()
   }
 
-  function deleteSession(id: string) {
+  async function deleteSession(id: string) {
     const idx = sessions.value.findIndex(s => s.id === id)
     if (idx < 0) return
+    const sess = sessions.value[idx]
+    if (activeId.value === id && streaming.value) stop()
+    const conversationId = sess.conversationId || sess.serverSessionId || sess.id
+    await deleteMyConversation(conversationId)
     sessions.value.splice(idx, 1)
     if (activeId.value === id) activeId.value = sessions.value[0]?.id ?? ''
     persist()
@@ -335,6 +366,7 @@ export const useChatStore = defineStore('chat', () => {
         {
           content: text,
           sessionId: activeSession.value?.serverSessionId,
+          conversationId: activeSession.value?.conversationId || activeSession.value?.id,
           advancedConfig: DEFAULT_ADVANCED_CONFIG,
           signal: abortController.signal,
         },
@@ -371,6 +403,7 @@ export const useChatStore = defineStore('chat', () => {
         {
           content: lastUser.content,
           sessionId: sess.serverSessionId,
+          conversationId: sess.conversationId || sess.id,
           advancedConfig: DEFAULT_ADVANCED_CONFIG,
           signal: abortController.signal,
         },

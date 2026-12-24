@@ -16,6 +16,9 @@ public class QaRecordView {
 
     private String username;
 
+    /** 前端会话 id：同一会话的多轮问答共用 */
+    private String conversationId;
+
     private String sessionId;
 
     private String serverSessionId;
@@ -51,6 +54,16 @@ public class QaRecordView {
     /** yyyy-MM-dd HH:mm:ss */
     private String finishedAt;
 
+    /** 软删除状态与审计信息 */
+    private boolean deleted;
+
+    private Long deletedBy;
+
+    private String deletedByUsername;
+
+    /** yyyy-MM-dd HH:mm:ss */
+    private String deletedAt;
+
     public static QaRecordView from(QaRecordEntity entity, boolean includeCitations) {
         if (entity == null) {
             return null;
@@ -59,6 +72,7 @@ public class QaRecordView {
         view.setId(entity.getId());
         view.setUserId(entity.getUserId());
         view.setUsername(entity.getUsername());
+        view.setConversationId(entity.getConversationId());
         view.setSessionId(entity.getSessionId());
         view.setServerSessionId(entity.getServerSessionId());
         view.setQuestion(entity.getQuestion());
@@ -75,6 +89,10 @@ public class QaRecordView {
         view.setErrorMsg(entity.getErrorMsg());
         view.setCreatedAt(DateTimes.format(entity.getCreatedAt()));
         view.setFinishedAt(DateTimes.format(entity.getFinishedAt()));
+        view.setDeleted(entity.isDeleted());
+        view.setDeletedBy(entity.getDeletedBy());
+        view.setDeletedByUsername(entity.getDeletedByUsername());
+        view.setDeletedAt(DateTimes.format(entity.getDeletedAt()));
         return view;
     }
 
@@ -100,6 +118,14 @@ public class QaRecordView {
 
     public void setUsername(String username) {
         this.username = username;
+    }
+
+    public String getConversationId() {
+        return conversationId;
+    }
+
+    public void setConversationId(String conversationId) {
+        this.conversationId = conversationId;
     }
 
     public String getSessionId() {
@@ -228,5 +254,37 @@ public class QaRecordView {
 
     public void setFinishedAt(String finishedAt) {
         this.finishedAt = finishedAt;
+    }
+
+    public boolean isDeleted() {
+        return deleted;
+    }
+
+    public void setDeleted(boolean deleted) {
+        this.deleted = deleted;
+    }
+
+    public Long getDeletedBy() {
+        return deletedBy;
+    }
+
+    public void setDeletedBy(Long deletedBy) {
+        this.deletedBy = deletedBy;
+    }
+
+    public String getDeletedByUsername() {
+        return deletedByUsername;
+    }
+
+    public void setDeletedByUsername(String deletedByUsername) {
+        this.deletedByUsername = deletedByUsername;
+    }
+
+    public String getDeletedAt() {
+        return deletedAt;
+    }
+
+    public void setDeletedAt(String deletedAt) {
+        this.deletedAt = deletedAt;
     }
 }

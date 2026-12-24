@@ -6,7 +6,9 @@ import com.hep.qa.record.QaRecordRepository;
 import com.hep.qa.record.dto.QaRecordView;
 import com.hep.qa.security.CurrentUser;
 import com.hep.qa.security.UserContext;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,5 +44,21 @@ public class ChatHistoryController {
             views.add(QaRecordView.from(row, true));
         }
         return ApiResponse.ok(views);
+    }
+
+    /**
+     * 删除当前用户自己的某个会话（软删除，保留审计信息供管理员查看）。
+     *
+     * @return 实际标记删除的问答记录数
+     */
+    @DeleteMapping("/{conversationId}")
+    public ApiResponse<Integer> delete(@PathVariable("conversationId") String conversationId) {
+        CurrentUser user = UserContext.require();
+        if (conversationId == null || conversationId.trim().isEmpty()) {
+            return ApiResponse.ok(0);
+        }
+        String key = conversationId.length() > 64 ? conversationId.substring(0, 64) : conversationId;
+        return ApiResponse.ok(qaRecordRepository.softDeleteConversation(
+                user.getId(), key, user.getId(), user.getUsername()));
     }
 }

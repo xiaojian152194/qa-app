@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 
 /**
@@ -64,7 +65,8 @@ public class ChatProxyController {
 
     @PostMapping("/completions")
     public SseEmitter completions(@RequestBody ChatRequest request,
-                                  @RequestHeader(value = "x-session-id", required = false) String sessionId) {
+                                  @RequestHeader(value = "x-session-id", required = false) String sessionId,
+                                  @RequestHeader(value = "x-conversation-id", required = false) String conversationId) {
         // 1. 鉴权（普通用户也可使用问答）
         CurrentUser user = UserContext.require();
 
@@ -77,6 +79,13 @@ public class ChatProxyController {
         String bodySessionId = request.getSessionId();
         String resolvedSessionId = normalizeSessionId(
                 bodySessionId != null && !bodySessionId.trim().isEmpty() ? bodySessionId : sessionId);
+        String resolvedConversationId = normalizeSessionId(conversationId);
+        if (resolvedConversationId == null) {
+            // 兼容未传会话 id 的旧客户端；新前端每次新建会话会生成稳定的 UUID
+            resolvedConversationId = resolvedSessionId != null
+                    ? resolvedSessionId
+                    : UUID.randomUUID().toString();
+        }
         request.setStream(Boolean.TRUE);
         String requestJson;
         try {
@@ -87,7 +96,7 @@ public class ChatProxyController {
 
         // 3. 先落 pending 记录拿到 id
         long recordId = chatRecordService.begin(
-                user.getId(), user.getUsername(), resolvedSessionId, question);
+                user.getId(), user.getUsername(), resolvedSessionId, resolvedConversationId, question);
 
         // 4. 异步连接 SFM 并逐条写回；客户端断开时通过 StreamControl 主动结束阻塞读
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);

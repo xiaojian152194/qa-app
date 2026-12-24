@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Button, Dropdown, Empty, Input, Menu, Modal } from 'antdv-next'
+import { App as AApp, Button, Dropdown, Empty, Input, Menu, Modal } from 'antdv-next'
 import type { MenuInfo, MenuItemType } from 'antdv-next'
 import { DeleteOutlined, EditOutlined, MoreOutlined, PlusOutlined } from '@antdv-next/icons'
 import { useChatStore } from '../stores/chat'
+import { HttpError } from '../api/http'
 
 const store = useChatStore()
+const { message } = AApp.useApp()
 const renamingId = ref('')
 const renameText = ref('')
 const renameOpen = ref(false)
@@ -30,11 +32,18 @@ function confirmRename() {
 function confirmDelete(id: string) {
   Modal.confirm({
     title: '删除会话',
-    content: '删除后不可恢复，确定删除该会话吗？',
+    content: '删除后该会话记录将被标记为已删除，不可恢复，确定删除吗？',
     okText: '删除',
     okButtonProps: { danger: true },
     cancelText: '取消',
-    onOk: () => store.deleteSession(id),
+    onOk: async () => {
+      try {
+        await store.deleteSession(id)
+      } catch (e) {
+        message.error(e instanceof HttpError ? e.userMessage : '删除会话失败')
+        throw e
+      }
+    },
   })
 }
 

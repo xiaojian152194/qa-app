@@ -25,7 +25,8 @@ public class ChatRecordService {
     private static final int ERROR_MSG_MAX_LENGTH = 500;
 
     private static final String INSERT_SQL = "INSERT INTO qa_record "
-            + "(user_id, username, session_id, question, status, created_at) VALUES (?, ?, ?, ?, ?, ?)";
+            + "(user_id, username, conversation_id, session_id, question, status, created_at) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?)";
 
     private static final String UPDATE_SQL = "UPDATE qa_record SET "
             + "server_session_id = ?, answer = ?, citations_json = ?, model = ?, prompt_tokens = ?, "
@@ -41,7 +42,7 @@ public class ChatRecordService {
     /**
      * 新建一条 pending 记录并返回主键。
      */
-    public long begin(long userId, String username, String sessionId, String question) {
+    public long begin(long userId, String username, String sessionId, String conversationId, String question) {
         final Timestamp createdAt = Timestamp.valueOf(LocalDateTime.now());
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
@@ -49,10 +50,11 @@ public class ChatRecordService {
                     INSERT_SQL, Statement.RETURN_GENERATED_KEYS);
             statement.setLong(1, userId);
             statement.setString(2, username);
-            statement.setString(3, sessionId);
-            statement.setString(4, question);
-            statement.setString(5, "pending");
-            statement.setTimestamp(6, createdAt);
+            statement.setString(3, conversationId);
+            statement.setString(4, sessionId);
+            statement.setString(5, question);
+            statement.setString(6, "pending");
+            statement.setTimestamp(7, createdAt);
             return statement;
         }, keyHolder);
         Number key = keyHolder.getKey();

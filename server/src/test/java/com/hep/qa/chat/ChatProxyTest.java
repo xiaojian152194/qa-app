@@ -180,8 +180,9 @@ class ChatProxyTest {
     void streamsSseFromSfmAndPersistsSuccessfulRecord() throws Exception {
         String token = loginAs(USERNAME, PASSWORD);
         String localSessionId = "chat-test-" + UUID.randomUUID();
+        String conversationId = "conv-test-" + UUID.randomUUID();
 
-        String sse = streamChat(token, localSessionId, chatBody(QUESTION, "user"));
+        String sse = streamChat(token, localSessionId, chatBody(QUESTION, "user"), conversationId);
 
         assertTrue(sse.contains("progress"), "SSE 应原样包含 progress 事件，实际响应对：" + sse);
         assertTrue(sse.contains("data:"), "SSE 响应应保留 data: 帧前缀，实际响应对：" + sse);
@@ -201,6 +202,7 @@ class ChatProxyTest {
         assertEquals(QUESTION, record.get("question"));
         assertEquals("你好世界", record.get("answer"));
         assertEquals("srv-sess-1", record.get("server_session_id"));
+        assertEquals(conversationId, record.get("conversation_id"));
         assertEquals("mock-model", record.get("model"));
         assertEquals(12, ((Number) record.get("total_tokens")).intValue());
         assertEquals(30, ((Number) record.get("first_token_rt")).intValue());
@@ -286,7 +288,7 @@ class ChatProxyTest {
         Map<String, Object> latest = Collections.emptyMap();
         while (System.currentTimeMillis() < deadline) {
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                    "SELECT status, question, answer, server_session_id, model, total_tokens, "
+                    "SELECT status, question, answer, conversation_id, server_session_id, model, total_tokens, "
                             + "first_token_rt, cost_ms, citations_json, error_msg "
                             + "FROM qa_record WHERE session_id = ?",
                     sessionId);
@@ -320,12 +322,20 @@ class ChatProxyTest {
      * 发起流式问答并等待异步响应写完，返回 SSE 原文。
      */
     private String streamChat(String token, String headerSessionId, String body) throws Exception {
+        return streamChat(token, headerSessionId, body, null);
+    }
+
+    private String streamChat(String token, String headerSessionId, String body,
+                              String conversationId) throws Exception {
         MockHttpServletRequestBuilder builder = post("/api/chat/completions")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body);
         if (headerSessionId != null) {
             builder.header("x-session-id", headerSessionId);
+        }
+        if (conversationId != null) {
+            builder.header("x-conversation-id", conversationId);
         }
         MvcResult pending = mockMvc.perform(builder)
                 .andExpect(request().asyncStarted())

@@ -7,6 +7,8 @@ export interface StreamOptions {
   content: string
   /** 多轮上下文透传（首次不送） */
   sessionId?: string
+  /** 前端会话 id（用于历史记录归组与删除） */
+  conversationId?: string
   advancedConfig?: AdvancedConfig
   /** 外部中止（停止按钮） */
   signal?: AbortSignal
@@ -74,6 +76,7 @@ async function requestOnce(opts: StreamOptions, headers: Record<string, string>)
       Accept: 'text/event-stream',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(opts.sessionId ? { 'x-session-id': opts.sessionId } : {}),
+      ...(opts.conversationId ? { 'x-conversation-id': opts.conversationId } : {}),
       ...headers,
     },
     body: JSON.stringify({

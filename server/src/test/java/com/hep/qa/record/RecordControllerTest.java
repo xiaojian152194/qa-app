@@ -330,107 +330,45 @@ class RecordControllerTest {
     }
 
     @Test
-    void adminDeletesQaRecord() throws Exception {
-        String token = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
+    void userDeletesOwnConversationAndAdminSeesDeletedAudit() throws Exception {
+        long normalId = userRepository.findByUsername(NORMAL_USERNAME).getId();
+        String conversationId = "conv-" + KEYWORD + "-" + System.nanoTime();
+        long firstId = insertQaRecordFor(normalId, NORMAL_USERNAME,
+                "会话问题A " + KEYWORD, "回答A", QA_OLDER_TIME, conversationId);
+        insertQaRecordFor(normalId, NORMAL_USERNAME,
+                "会话问题B " + KEYWORD, "回答B", QA_NEWER_TIME, conversationId);
+        String otherConversation = "conv-other-" + System.nanoTime();
+        insertQaRecordFor(normalId, NORMAL_USERNAME,
+                "其他会话问题 " + KEYWORD, "回答C", QA_NEWER_TIME, otherConversation);
 
-        mockMvc.perform(delete("/api/qa-records/{id}", qaNewerId)
+        String token = loginAs(NORMAL_USERNAME, NORMAL_PASSWORD);
+        mockMvc.perform(delete("/api/chat/history/{conversationId}", conversationId)
                         .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
-
-        // 删除后详情返回 404
-        mockMvc.perform(get("/api/qa-records/{id}", qaNewerId)
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.errorMsg").value("记录不存在"));
-    }
-
-    @Test
-    void deleteQaRecordRequiresAdminAndExistingId() throws Exception {
-        String normalToken = loginAs(NORMAL_USERNAME, NORMAL_PASSWORD);
-        mockMvc.perform(delete("/api/qa-records/{id}", qaOlderId)
-                        .header("Authorization", "Bearer " + normalToken))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorMsg").value("无权限访问"));
-
-        String adminToken = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
-        mockMvc.perform(delete("/api/qa-records/{id}", 987654321L)
-                        .header("Authorization", "Bearer " + adminToken))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.errorMsg").value("记录不存在"));
-    }
-
-    @Test
-    void batchDeleteRemovesSelectedRecords() throws Exception {
-        String token = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
-
-        ObjectNode body = objectMapper.createObjectNode();
-        body.putArray("ids").add(qaOlderId).add(qaNewerId);
-
-        mockMvc.perform(post("/api/qa-records/batch-delete")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data").value(2));
 
-        mockMvc.perform(get("/api/qa-records/{id}", qaNewerId)
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isNotFound());
-    }
-
-    @Test
-    void batchDeleteRejectsEmptyIds() throws Exception {
-        String token = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
-
-        ObjectNode body = objectMapper.createObjectNode();
-        body.putArray("ids");
-
-        mockMvc.perform(post("/api/qa-records/batch-delete")
+        // 用户自己的历史不再包含已删除会话，其他会话仍在
+        mockMvc.perform(get("/api/chat/history")
                         .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(body)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.errorMsg").value("请选择要删除的记录"));
-    }
-
-    @Test
-    void batchDeleteRequiresAdmin() throws Exception {
-        String normalToken = loginAs(NORMAL_USERNAME, NORMAL_PASSWORD);
-
-        ObjectNode body = objectMapper.createObjectNode();
-        body.putArray("ids").add(qaOlderId);
-
-        mockMvc.perform(post("/api/qa-records/batch-delete")
-                        .header("Authorization", "Bearer " + normalToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(body)))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    void deleteAllRemovesEveryRecord() throws Exception {
-        String token = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
-
-        MvcResult result = mockMvc.perform(delete("/api/qa-records")
-                        .header("Authorization", "Bearer " + token))
+                        .param("limit", "50"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andReturn();
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].conversationId").value(otherConversation));
 
-        int deleted = objectMapper.readTree(
-                result.getResponse().getContentAsString(StandardCharsets.UTF_8)).path("data").asInt();
-        assertTrue(deleted >= 2, "删除条数应至少包含本用例插入的 2 条");
-
-        mockMvc.perform(get("/api/qa-records")
-                        .header("Authorization", "Bearer " + token)
-                        .param("size", "1"))
+        // 管理员查看记录时仍能看到软删除记录及删除人/时间
+        String adminToken = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
+        mockMvc.perform(get("/api/qa-records/{id}", firstId)
+                        .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(0));
+                .andExpect(jsonPath("$.data.deleted").value(true))
+                .andExpect(jsonPath("$.data.deletedByUsername").value(NORMAL_USERNAME))
+                .andExpect(jsonPath("$.data.deletedAt").value(matchesPattern(TIME_PATTERN)));
 
-        // 下个用例依赖 @BeforeEach 重新插入，这里补回本次删掉的数据由 setUp 负责
+        // 管理员记录接口只读，不提供删除能力
+        mockMvc.perform(delete("/api/qa-records/{id}", firstId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().is4xxClientError());
     }
 
     private long insertQaRecord(String question, String answer, String createdAt) {
@@ -439,13 +377,19 @@ class RecordControllerTest {
 
     private long insertQaRecordFor(long userId, String username, String question, String answer,
                                    String createdAt) {
+        String conversationId = "conv-" + userId + "-" + Math.abs((userId + "-" + question).hashCode());
+        return insertQaRecordFor(userId, username, question, answer, createdAt, conversationId);
+    }
+
+    private long insertQaRecordFor(long userId, String username, String question, String answer,
+                                   String createdAt, String conversationId) {
         LocalDateTime created = LocalDateTime.parse(createdAt, DateTimes.FORMATTER);
         jdbcTemplate.update(
-                "INSERT INTO qa_record (user_id, username, session_id, server_session_id, question, "
+                "INSERT INTO qa_record (user_id, username, conversation_id, session_id, server_session_id, question, "
                         + "answer, citations_json, model, prompt_tokens, completion_tokens, total_tokens, "
                         + "first_token_rt, tokens_per_sec, cost_ms, status, error_msg, created_at, finished_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                userId, username, "sess-1", "server-1", question,
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                userId, username, conversationId, "sess-1", "server-1", question,
                 answer, CITATIONS_JSON, "deepseek-chat", 10, 20, 30,
                 100, new BigDecimal("12.34"), 500, "success", null,
                 Timestamp.valueOf(created), Timestamp.valueOf(created.plusSeconds(5)));

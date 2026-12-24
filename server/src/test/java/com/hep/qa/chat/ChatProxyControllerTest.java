@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
@@ -65,13 +66,13 @@ class ChatProxyControllerTest {
         message.setContent("线程池拒绝测试");
         request.setMessages(Collections.singletonList(message));
 
-        when(chatRecordService.begin(7L, "user@inspur.com", null, "线程池拒绝测试"))
+        when(chatRecordService.begin(eq(7L), eq("user@inspur.com"), isNull(), anyString(), eq("线程池拒绝测试")))
                 .thenReturn(11L);
         doThrow(new RejectedExecutionException("pool full"))
                 .when(sfmExecutor).execute(any(Runnable.class));
 
         ApiException ex = assertThrows(ApiException.class,
-                () -> controller.completions(request, null));
+                () -> controller.completions(request, null, null));
 
         assertEquals(503, ex.getStatus());
         assertEquals("问答服务繁忙，请稍后重试", ex.getMessage());

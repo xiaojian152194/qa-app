@@ -20,15 +20,17 @@ import java.util.List;
 public class QaRecordRepository {
 
     private static final String SELECT_COLUMNS =
-            "id, user_id, username, session_id, server_session_id, question, answer, citations_json, "
+            "id, user_id, username, conversation_id, session_id, server_session_id, question, answer, citations_json, "
                     + "model, prompt_tokens, completion_tokens, total_tokens, first_token_rt, "
-                    + "tokens_per_sec, cost_ms, status, error_msg, created_at, finished_at";
+                    + "tokens_per_sec, cost_ms, status, error_msg, created_at, finished_at, "
+                    + "deleted_flag, deleted_by, deleted_by_username, deleted_at";
 
     /** 列表列集：citations_json 用 NULL 占位，避免分页时搬运 MEDIUMTEXT，同时兼容行映射 */
     private static final String SELECT_COLUMNS_LITE =
-            "id, user_id, username, session_id, server_session_id, question, answer, NULL AS citations_json, "
+            "id, user_id, username, conversation_id, session_id, server_session_id, question, answer, NULL AS citations_json, "
                     + "model, prompt_tokens, completion_tokens, total_tokens, first_token_rt, "
-                    + "tokens_per_sec, cost_ms, status, error_msg, created_at, finished_at";
+                    + "tokens_per_sec, cost_ms, status, error_msg, created_at, finished_at, "
+                    + "deleted_flag, deleted_by, deleted_by_username, deleted_at";
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -43,10 +45,10 @@ public class QaRecordRepository {
      * from/to（{@code yyyy-MM-dd HH:mm:ss}）分别作为 created_at 的下界与上界（闭区间）。</p>
      */
     public List<QaRecordEntity> page(Long userId, String user, String keyword, String from, String to,
-                                     int offset, int size) {
+                                     Boolean deleted, int offset, int size) {
         List<Object> args = new ArrayList<Object>();
         StringBuilder sql = new StringBuilder("SELECT ").append(SELECT_COLUMNS_LITE).append(" FROM qa_record");
-        appendConditions(sql, args, userId, user, keyword, from, to);
+        appendConditions(sql, args, userId, user, keyword, from, to, deleted);
         sql.append(" ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?");
         args.add(size);
         args.add(offset);
@@ -56,10 +58,10 @@ public class QaRecordRepository {
     /**
      * 与 {@link #page} 相同条件的总数统计。
      */
-    public long count(Long userId, String user, String keyword, String from, String to) {
+    public long count(Long userId, String user, String keyword, String from, String to, Boolean deleted) {
         List<Object> args = new ArrayList<Object>();
         StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM qa_record");
-        appendConditions(sql, args, userId, user, keyword, from, to);
+        appendConditions(sql, args, userId, user, keyword, from, to, deleted);
         Long value = jdbcTemplate.queryForObject(sql.toString(), Long.class, args.toArray());
         return value == null ? 0L : value.longValue();
     }
@@ -72,7 +74,7 @@ public class QaRecordRepository {
     public List<QaRecordEntity> listByUser(long userId, int limit) {
         return jdbcTemplate.query(
                 "SELECT " + SELECT_COLUMNS + " FROM qa_record "
-                        + "WHERE user_id = ? AND status <> 'pending' "
+                        + "WHERE user_id = ? AND status <> 'pending' AND deleted_flag = 0 "
                         + "ORDER BY created_at ASC, id ASC LIMIT ?",
                 ROW_MAPPER,
                 userId,
@@ -80,43 +82,20 @@ public class QaRecordRepository {
     }
 
     /**
-     * 删除一条问答记录。
+     * 用户删除自己的整个会话：软删除并记录删除人和删除时间。
      *
-     * @return 实际删除的行数（0 表示不存在）
+     * @return 实际更新的记录数
      */
-    public int deleteById(long id) {
-        return jdbcTemplate.update("DELETE FROM qa_record WHERE id = ?", id);
-    }
-
-    /**
-     * 按 id 批量删除。
-     *
-     * @return 实际删除的行数
-     */
-    public int deleteByIds(List<Long> ids) {
-        if (ids == null || ids.isEmpty()) {
-            return 0;
-        }
-        StringBuilder sql = new StringBuilder("DELETE FROM qa_record WHERE id IN (");
-        List<Object> args = new ArrayList<Object>(ids.size());
-        for (int i = 0; i < ids.size(); i++) {
-            if (i > 0) {
-                sql.append(", ");
-            }
-            sql.append("?");
-            args.add(ids.get(i));
-        }
-        sql.append(")");
-        return jdbcTemplate.update(sql.toString(), args.toArray());
-    }
-
-    /**
-     * 删除全部问答记录。
-     *
-     * @return 实际删除的行数
-     */
-    public int deleteAll() {
-        return jdbcTemplate.update("DELETE FROM qa_record");
+    public int softDeleteConversation(long userId, String conversationId,
+                                      long deletedBy, String deletedByUsername) {
+        return jdbcTemplate.update(
+                "UPDATE qa_record SET deleted_flag = 1, deleted_by = ?, deleted_by_username = ?, "
+                        + "deleted_at = ? WHERE user_id = ? AND conversation_id = ? AND deleted_flag = 0",
+                deletedBy,
+                deletedByUsername,
+                Timestamp.valueOf(LocalDateTime.now()),
+                userId,
+                conversationId);
     }
 
     public QaRecordEntity findById(long id) {
@@ -131,7 +110,8 @@ public class QaRecordRepository {
     }
 
     private static void appendConditions(StringBuilder sql, List<Object> args,
-                                         Long userId, String user, String keyword, String from, String to) {
+                                         Long userId, String user, String keyword, String from, String to,
+                                         Boolean deleted) {
         List<String> conditions = new ArrayList<String>();
         if (userId != null) {
             conditions.add("user_id = ?");
@@ -159,6 +139,10 @@ public class QaRecordRepository {
             conditions.add("created_at <= ?");
             args.add(DateTimes.timestamp(to));
         }
+        if (deleted != null) {
+            conditions.add("deleted_flag = ?");
+            args.add(deleted.booleanValue() ? 1 : 0);
+        }
         if (!conditions.isEmpty()) {
             sql.append(" WHERE ").append(String.join(" AND ", conditions));
         }
@@ -171,6 +155,7 @@ public class QaRecordRepository {
             record.setId(rs.getLong("id"));
             record.setUserId(rs.getLong("user_id"));
             record.setUsername(rs.getString("username"));
+            record.setConversationId(rs.getString("conversation_id"));
             record.setSessionId(rs.getString("session_id"));
             record.setServerSessionId(rs.getString("server_session_id"));
             record.setQuestion(rs.getString("question"));
@@ -187,6 +172,10 @@ public class QaRecordRepository {
             record.setErrorMsg(rs.getString("error_msg"));
             record.setCreatedAt(toLocalDateTime(rs.getTimestamp("created_at")));
             record.setFinishedAt(toLocalDateTime(rs.getTimestamp("finished_at")));
+            record.setDeleted(rs.getInt("deleted_flag") != 0);
+            record.setDeletedBy(toLong(rs, "deleted_by"));
+            record.setDeletedByUsername(rs.getString("deleted_by_username"));
+            record.setDeletedAt(toLocalDateTime(rs.getTimestamp("deleted_at")));
             return record;
         }
     };
@@ -198,5 +187,10 @@ public class QaRecordRepository {
 
     private static LocalDateTime toLocalDateTime(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toLocalDateTime();
+    }
+
+    private static Long toLong(ResultSet rs, String column) throws SQLException {
+        long value = rs.getLong(column);
+        return rs.wasNull() ? null : Long.valueOf(value);
     }
 }

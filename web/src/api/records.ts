@@ -7,6 +7,8 @@ export interface QaRecordItem {
   id: number
   userId: number
   username: string
+  /** 前端会话 id：同一会话的多轮问答共用 */
+  conversationId: string | null
   sessionId: string | null
   serverSessionId?: string | null
   question: string
@@ -26,6 +28,11 @@ export interface QaRecordItem {
   /** yyyy-MM-dd HH:mm:ss */
   createdAt: string
   finishedAt: string | null
+  /** 软删除状态与审计信息 */
+  deleted: boolean
+  deletedBy: number | null
+  deletedByUsername: string | null
+  deletedAt: string | null
 }
 
 /** 单条引用（citationsJson 解析后的元素，兼容 doc_citations 结构） */
@@ -57,6 +64,8 @@ export interface ListQaRecordsParams {
   from?: string
   /** yyyy-MM-dd HH:mm:ss */
   to?: string
+  /** 是否已删除：true 已删除 / false 正常 / 省略全部 */
+  deleted?: boolean
 }
 
 export interface ListLoginRecordsParams {
@@ -93,28 +102,19 @@ export function listQaRecords(params: ListQaRecordsParams): Promise<PageData<QaR
     keyword: params.keyword,
     from: params.from,
     to: params.to,
+    deleted: params.deleted,
   })
   return request<PageData<QaRecordItem>>(`/api/qa-records?${query}`)
-}
-
-/** 删除问答记录（仅 admin） */
-export function deleteQaRecord(id: number): Promise<void> {
-  return request<void>(`/api/qa-records/${id}`, { method: 'DELETE' })
-}
-
-/** 批量删除问答记录（仅 admin），返回实际删除条数 */
-export function batchDeleteQaRecords(ids: number[]): Promise<number> {
-  return request<number>('/api/qa-records/batch-delete', { method: 'POST', body: { ids } })
-}
-
-/** 删除全部问答记录（仅 admin），返回实际删除条数 */
-export function deleteAllQaRecords(): Promise<number> {
-  return request<number>('/api/qa-records', { method: 'DELETE' })
 }
 
 /** 当前登录用户自己的问答历史（跨设备同步用） */
 export function listMyHistory(limit = 200): Promise<QaRecordItem[]> {
   return request<QaRecordItem[]>(`/api/chat/history?limit=${limit}`)
+}
+
+/** 删除当前用户自己的一个历史会话（软删除，返回删除记录数） */
+export function deleteMyConversation(conversationId: string): Promise<number> {
+  return request<number>(`/api/chat/history/${encodeURIComponent(conversationId)}`, { method: 'DELETE' })
 }
 
 /** 问答记录详情（含 citationsJson） */

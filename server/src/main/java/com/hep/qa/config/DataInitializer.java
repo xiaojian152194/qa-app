@@ -43,7 +43,53 @@ public class DataInitializer implements CommandLineRunner {
     public void run(String... args) {
         initRoles();
         initAdmin();
+        initQaRecordColumns();
         initIndexes();
+    }
+
+    /** 为已存在的数据库补齐会话与软删除字段，并回填历史记录的会话 id（幂等） */
+    private void initQaRecordColumns() {
+        ensureColumn("qa_record", "conversation_id", "VARCHAR(64)");
+        ensureColumn("qa_record", "deleted_flag", "TINYINT NOT NULL DEFAULT 0");
+        ensureColumn("qa_record", "deleted_by", "BIGINT");
+        ensureColumn("qa_record", "deleted_by_username", "VARCHAR(64)");
+        ensureColumn("qa_record", "deleted_at", "DATETIME");
+        try {
+            jdbcTemplate.update(
+                    "UPDATE qa_record SET conversation_id = "
+                            + "COALESCE(session_id, server_session_id, CONCAT('legacy-', id)) "
+                            + "WHERE conversation_id IS NULL OR conversation_id = ''");
+        } catch (Exception ex) {
+            log.warn("回填 conversation_id 失败（可忽略，不影响功能）：{}", ex.getMessage());
+        }
+    }
+
+    private void ensureColumn(String table, String column, String definition) {
+        try {
+            if (columnExists(table, column)) {
+                return;
+            }
+            jdbcTemplate.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
+            log.info("已新增字段：{}.{}", table, column);
+        } catch (Exception ex) {
+            log.warn("新增字段 {}.{} 失败（可忽略，不影响功能）：{}", table, column, ex.getMessage());
+        }
+    }
+
+    private boolean columnExists(String table, String column) throws Exception {
+        if (jdbcTemplate.getDataSource() == null) {
+            return false;
+        }
+        try (Connection connection = jdbcTemplate.getDataSource().getConnection();
+             ResultSet rs = connection.getMetaData().getColumns(
+                     connection.getCatalog(), null, table, null)) {
+            while (rs.next()) {
+                if (column.equalsIgnoreCase(rs.getString("COLUMN_NAME"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -53,6 +99,7 @@ public class DataInitializer implements CommandLineRunner {
     private void initIndexes() {
         ensureIndex("qa_record", "idx_qa_created", "(created_at, id)");
         ensureIndex("qa_record", "idx_qa_user_created", "(user_id, created_at)");
+        ensureIndex("qa_record", "idx_qa_user_conversation", "(user_id, conversation_id)");
         ensureIndex("login_record", "idx_login_created", "(login_at)");
         ensureIndex("login_record", "idx_login_user", "(user_id)");
     }

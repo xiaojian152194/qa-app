@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS qa_record (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   user_id BIGINT NOT NULL,
   username VARCHAR(64) NOT NULL,
+  conversation_id VARCHAR(64),
   session_id VARCHAR(64),
   server_session_id VARCHAR(64),
   question TEXT NOT NULL,
@@ -50,5 +51,9 @@ CREATE TABLE IF NOT EXISTS qa_record (
   status VARCHAR(16) NOT NULL,
   error_msg VARCHAR(500),
   created_at DATETIME NOT NULL,
-  finished_at DATETIME NULL
+  finished_at DATETIME NULL,
+  deleted_flag TINYINT NOT NULL DEFAULT 0,
+  deleted_by BIGINT NULL,
+  deleted_by_username VARCHAR(64) NULL,
+  deleted_at DATETIME NULL
 );

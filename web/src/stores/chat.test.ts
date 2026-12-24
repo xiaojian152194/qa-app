@@ -1,5 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+
+vi.mock('../api/records', () => ({
+  listMyHistory: vi.fn().mockResolvedValue([]),
+  deleteMyConversation: vi.fn().mockResolvedValue(1),
+}))
 
 // localStorage shim（node 环境）
 class MemStorage {
@@ -14,6 +19,7 @@ class MemStorage {
 
 import { useChatStore, type DocCitationFixture } from './chat'
 import type { QaRecordItem } from '../api/records'
+import { deleteMyConversation } from '../api/records'
 
 const citation: DocCitationFixture = {
   metadata: { file_title: '香料植物.pdf', pageIndex: 3, score: 86 },
@@ -26,6 +32,7 @@ describe('useChatStore', () => {
     setActivePinia(createPinia())
     localStorage.clear()
     sessionStorage?.clear?.()
+    vi.clearAllMocks()
   })
 
   it('新建会话成为当前会话，标题默认新对话', () => {
@@ -182,12 +189,13 @@ describe('useChatStore', () => {
     expect(s.sessions[0].messages[0]?.content).toBe('用户2的问题')
   })
 
-  it('deleteSession 移除会话并切换 active', () => {
+  it('deleteSession 移除会话并切换 active', async () => {
     const s = useChatStore()
     const a = s.createSession()
     const b = s.createSession()
     expect(s.activeSession?.id).toBe(b.id)
-    s.deleteSession(b.id)
+    await s.deleteSession(b.id)
+    expect(vi.mocked(deleteMyConversation)).toHaveBeenCalledWith(b.conversationId || b.id)
     expect(s.sessions.map(x => x.id)).toEqual([a.id])
     expect(s.activeSession?.id).toBe(a.id)
   })
@@ -202,6 +210,7 @@ describe('useChatStore', () => {
         id: 1,
         userId: 1,
         username: 'admin@inspur.com',
+        conversationId: 'C1',
         sessionId: 'S1',
         serverSessionId: 'S1',
         question: '问题一',
@@ -218,13 +227,18 @@ describe('useChatStore', () => {
         errorMsg: null,
         createdAt: '2026-12-09 10:00:00',
         finishedAt: '2026-12-09 10:00:01',
+        deleted: false,
+        deletedBy: null,
+        deletedByUsername: null,
+        deletedAt: null,
       },
       {
         id: 2,
         userId: 1,
         username: 'admin@inspur.com',
+        conversationId: 'C1',
         sessionId: 'S1',
-        serverSessionId: 'S1',
+        serverSessionId: 'S1-next',
         question: '问题二',
         answer: '回答二',
         citationsJson: null,
@@ -239,11 +253,16 @@ describe('useChatStore', () => {
         errorMsg: null,
         createdAt: '2026-12-09 10:01:00',
         finishedAt: '2026-12-09 10:01:01',
+        deleted: false,
+        deletedBy: null,
+        deletedByUsername: null,
+        deletedAt: null,
       },
       {
         id: 3,
         userId: 1,
         username: 'admin@inspur.com',
+        conversationId: 'C2',
         sessionId: null,
         serverSessionId: 'S2',
         question: '另一个会话',
@@ -260,17 +279,22 @@ describe('useChatStore', () => {
         errorMsg: '超时',
         createdAt: '2026-12-09 09:00:00',
         finishedAt: null,
+        deleted: false,
+        deletedBy: null,
+        deletedByUsername: null,
+        deletedAt: null,
       },
     ]
 
     s.mergeRemoteHistory(records)
     expect(s.sessions).toHaveLength(2)
-    const session1 = s.sessions.find(x => x.serverSessionId === 'S1')
+    // 同一 conversationId 的两轮问答即使 serverSessionId 变化也应归为同一会话
+    const session1 = s.sessions.find(x => x.conversationId === 'C1')
     expect(session1?.title).toBe('问题一')
     expect(session1?.messages).toHaveLength(4)
     expect(session1?.messages[1]?.citations).toHaveLength(1)
     expect(session1?.messages[1]?.statistics?.firstTokenRt).toBe(100)
-    const session2 = s.sessions.find(x => x.serverSessionId === 'S2')
+    const session2 = s.sessions.find(x => x.conversationId === 'C2')
     expect(session2?.messages[1]?.status).toBe('error')
 
     // 重复同步不会重复导入
