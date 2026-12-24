@@ -117,6 +117,14 @@ export function deleteMyConversation(conversationId: string): Promise<number> {
   return request<number>(`/api/chat/history/${encodeURIComponent(conversationId)}`, { method: 'DELETE' })
 }
 
+/** 批量删除当前用户自己的历史会话（软删除，返回删除记录数） */
+export function deleteMyConversations(conversationIds: string[]): Promise<number> {
+  return request<number>('/api/chat/history/batch-delete', {
+    method: 'POST',
+    body: { conversationIds },
+  })
+}
+
 /** 问答记录详情（含 citationsJson） */
 export function getQaRecord(id: number): Promise<QaRecordItem> {
   return request<QaRecordItem>(`/api/qa-records/${id}`)

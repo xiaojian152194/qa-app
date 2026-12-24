@@ -1,6 +1,7 @@
 package com.hep.qa.chat;
 
 import com.hep.qa.common.ApiResponse;
+import com.hep.qa.chat.dto.BatchDeleteConversationRequest;
 import com.hep.qa.record.QaRecordEntity;
 import com.hep.qa.record.QaRecordRepository;
 import com.hep.qa.record.dto.QaRecordView;
@@ -9,10 +10,13 @@ import com.hep.qa.security.UserContext;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import javax.validation.Valid;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -60,5 +64,29 @@ public class ChatHistoryController {
         String key = conversationId.length() > 64 ? conversationId.substring(0, 64) : conversationId;
         return ApiResponse.ok(qaRecordRepository.softDeleteConversation(
                 user.getId(), key, user.getId(), user.getUsername()));
+    }
+
+    /**
+     * 批量删除当前用户自己的历史会话（软删除，保留删除人/删除时间审计）。
+     *
+     * @return 实际标记删除的问答记录数
+     */
+    @PostMapping("/batch-delete")
+    public ApiResponse<Integer> batchDelete(
+            @Valid @RequestBody BatchDeleteConversationRequest request) {
+        CurrentUser user = UserContext.require();
+        List<String> ids = new ArrayList<String>();
+        for (String id : request.getConversationIds()) {
+            if (id == null || id.trim().isEmpty()) {
+                continue;
+            }
+            String value = id.trim();
+            ids.add(value.length() > 64 ? value.substring(0, 64) : value);
+        }
+        if (ids.isEmpty()) {
+            return ApiResponse.ok(0);
+        }
+        return ApiResponse.ok(qaRecordRepository.softDeleteConversations(
+                user.getId(), ids, user.getId(), user.getUsername()));
     }
 }

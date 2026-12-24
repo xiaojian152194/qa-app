@@ -98,6 +98,35 @@ public class QaRecordRepository {
                 conversationId);
     }
 
+    /**
+     * 批量软删除当前用户自己的多个会话，记录删除人与删除时间。
+     *
+     * @return 实际更新的记录数
+     */
+    public int softDeleteConversations(long userId, List<String> conversationIds,
+                                       long deletedBy, String deletedByUsername) {
+        if (conversationIds == null || conversationIds.isEmpty()) {
+            return 0;
+        }
+        StringBuilder sql = new StringBuilder(
+                "UPDATE qa_record SET deleted_flag = 1, deleted_by = ?, deleted_by_username = ?, "
+                        + "deleted_at = ? WHERE user_id = ? AND deleted_flag = 0 AND conversation_id IN (");
+        List<Object> args = new ArrayList<Object>();
+        args.add(deletedBy);
+        args.add(deletedByUsername);
+        args.add(Timestamp.valueOf(LocalDateTime.now()));
+        args.add(userId);
+        for (int i = 0; i < conversationIds.size(); i++) {
+            if (i > 0) {
+                sql.append(", ");
+            }
+            sql.append("?");
+            args.add(conversationIds.get(i));
+        }
+        sql.append(")");
+        return jdbcTemplate.update(sql.toString(), args.toArray());
+    }
+
     public QaRecordEntity findById(long id) {
         try {
             return jdbcTemplate.queryForObject(

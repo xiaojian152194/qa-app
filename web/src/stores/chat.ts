@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { streamCompletion } from '../api/chat'
 import { normalizeCitations } from '../api/citations'
 import { ApiError, StallError } from '../api/errors'
-import { deleteMyConversation, listMyHistory } from '../api/records'
+import { deleteMyConversations, listMyHistory } from '../api/records'
 import type { QaRecordItem } from '../api/records'
 import { DEFAULT_ADVANCED_CONFIG } from '../config'
 import type { DocCitation, SseMessage } from '../api/types'
@@ -234,16 +234,23 @@ export const useChatStore = defineStore('chat', () => {
     return activeSession.value ?? createSession()
   }
 
-  async function deleteSession(id: string) {
-    const idx = sessions.value.findIndex(s => s.id === id)
-    if (idx < 0) return
-    const sess = sessions.value[idx]
-    if (activeId.value === id && streaming.value) stop()
-    const conversationId = sess.conversationId || sess.serverSessionId || sess.id
-    await deleteMyConversation(conversationId)
-    sessions.value.splice(idx, 1)
-    if (activeId.value === id) activeId.value = sessions.value[0]?.id ?? ''
+  async function deleteSessions(ids: string[]): Promise<number> {
+    const idSet = new Set(ids)
+    const targets = sessions.value.filter(s => idSet.has(s.id))
+    if (!targets.length) return 0
+    if (targets.some(s => s.id === activeId.value) && streaming.value) stop()
+    const conversationIds = Array.from(
+      new Set(targets.map(s => s.conversationId || s.serverSessionId || s.id)),
+    )
+    const deleted = await deleteMyConversations(conversationIds)
+    sessions.value = sessions.value.filter(s => !idSet.has(s.id))
+    if (idSet.has(activeId.value)) activeId.value = sessions.value[0]?.id ?? ''
     persist()
+    return deleted
+  }
+
+  async function deleteSession(id: string) {
+    await deleteSessions([id])
   }
 
   function renameSession(id: string, title: string) {
@@ -428,6 +435,7 @@ export const useChatStore = defineStore('chat', () => {
     setOwner,
     createSession,
     deleteSession,
+    deleteSessions,
     renameSession,
     appendUserMessage,
     startAssistantMessage,

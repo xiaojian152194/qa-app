@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { App as AApp, Button, Dropdown, Empty, Input, Menu, Modal } from 'antdv-next'
+import { computed, ref, watch } from 'vue'
+import { App as AApp, Button, Checkbox, Dropdown, Empty, Input, Menu, Modal } from 'antdv-next'
 import type { MenuInfo, MenuItemType } from 'antdv-next'
 import { DeleteOutlined, EditOutlined, MoreOutlined, PlusOutlined } from '@antdv-next/icons'
 import { useChatStore } from '../stores/chat'
@@ -11,9 +11,25 @@ const { message } = AApp.useApp()
 const renamingId = ref('')
 const renameText = ref('')
 const renameOpen = ref(false)
+const batchMode = ref(false)
+const selectedIds = ref<string[]>([])
 
 const items = computed<MenuItemType[]>(() =>
   store.sessions.map(s => ({ key: s.id, label: s.title })),
+)
+
+const allSelected = computed(
+  () => store.sessions.length > 0 && selectedIds.value.length === store.sessions.length,
+)
+const indeterminate = computed(
+  () => selectedIds.value.length > 0 && selectedIds.value.length < store.sessions.length,
+)
+
+watch(
+  () => store.sessions.map(s => s.id),
+  ids => {
+    selectedIds.value = selectedIds.value.filter(id => ids.includes(id))
+  },
 )
 
 function openRename(id: string) {
@@ -48,7 +64,55 @@ function confirmDelete(id: string) {
 }
 
 function onMenuClick(info: MenuInfo) {
+  if (batchMode.value) {
+    toggleSelect(String(info.key))
+    return
+  }
   store.activeId = String(info.key)
+}
+
+function toggleBatchMode(): void {
+  batchMode.value = !batchMode.value
+  if (!batchMode.value) selectedIds.value = []
+}
+
+function toggleSelect(id: string): void {
+  if (selectedIds.value.includes(id)) {
+    selectedIds.value = selectedIds.value.filter(x => x !== id)
+  } else {
+    selectedIds.value = [...selectedIds.value, id]
+  }
+}
+
+function toggleSelectAll(checked: boolean): void {
+  selectedIds.value = checked ? store.sessions.map(s => s.id) : []
+}
+
+function onSelectAllChange(event: { target: { checked: boolean } }): void {
+  toggleSelectAll(event.target.checked)
+}
+
+function confirmBatchDelete(): void {
+  const ids = [...selectedIds.value]
+  if (!ids.length) return
+  Modal.confirm({
+    title: `删除选中的 ${ids.length} 个会话？`,
+    content: '删除后这些会话记录将被标记为已删除，不可恢复，确定删除吗？',
+    okText: '删除',
+    okButtonProps: { danger: true },
+    cancelText: '取消',
+    onOk: async () => {
+      try {
+        const deleted = await store.deleteSessions(ids)
+        message.success(`已删除 ${deleted} 条记录`)
+        selectedIds.value = []
+        batchMode.value = false
+      } catch (e) {
+        message.error(e instanceof HttpError ? e.userMessage : '批量删除会话失败')
+        throw e
+      }
+    },
+  })
 }
 
 const actionItems: MenuItemType[] = [
@@ -76,13 +140,34 @@ function menuOf(sessionId: string | number) {
       <template #icon><PlusOutlined /></template>
       新建对话
     </Button>
+    <div v-if="store.sessions.length" class="batch-bar">
+      <Button type="link" size="small" @click="toggleBatchMode">
+        {{ batchMode ? '取消批量' : '批量管理' }}
+      </Button>
+      <template v-if="batchMode">
+        <Checkbox :checked="allSelected" :indeterminate="indeterminate" @change="onSelectAllChange">
+          全选
+        </Checkbox>
+        <Button danger size="small" :disabled="!selectedIds.length" @click="confirmBatchDelete">
+          删除({{ selectedIds.length }})
+        </Button>
+      </template>
+    </div>
     <Empty v-if="!store.sessions.length" description="暂无会话" />
     <Menu v-else :selected-keys="[store.activeId]" :items="items" @click="onMenuClick">
       <template #labelRender="item">
-        <span class="title">{{ item.label }}</span>
+        <span class="session-label">
+          <span v-if="batchMode" class="batch-check" @click.stop>
+            <Checkbox
+              :checked="selectedIds.includes(String(item.key))"
+              @change="toggleSelect(String(item.key))"
+            />
+          </span>
+          <span class="title">{{ item.label }}</span>
+        </span>
       </template>
       <template #extraRender="item">
-        <Dropdown :menu="menuOf(item.key)" :trigger="['click']">
+        <Dropdown v-if="!batchMode" :menu="menuOf(item.key)" :trigger="['click']">
           <MoreOutlined class="more" @click.stop />
         </Dropdown>
       </template>
@@ -107,13 +192,31 @@ function menuOf(sessionId: string | number) {
 .sidebar :deep(.ant-menu-item) {
   overflow: hidden;
 }
+.batch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: -4px 0 8px;
+}
+.batch-bar :deep(.ant-btn) {
+  padding-inline: 4px;
+}
+.session-label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.batch-check {
+  flex: 0 0 auto;
+}
 .title {
-  display: inline-block;
+  display: block;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  vertical-align: bottom;
 }
 .more {
   visibility: hidden;

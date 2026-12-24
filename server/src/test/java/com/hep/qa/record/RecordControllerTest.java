@@ -371,6 +371,63 @@ class RecordControllerTest {
                 .andExpect(status().is4xxClientError());
     }
 
+    @Test
+    void userBatchDeletesOwnConversationsWithAudit() throws Exception {
+        long normalId = userRepository.findByUsername(NORMAL_USERNAME).getId();
+        String convA = "batch-A-" + System.nanoTime();
+        String convB = "batch-B-" + System.nanoTime();
+        String convC = "batch-C-" + System.nanoTime();
+        String otherConv = "batch-other-" + System.nanoTime();
+        long firstId = insertQaRecordFor(normalId, NORMAL_USERNAME,
+                "批量会话A " + KEYWORD, "回答A", QA_OLDER_TIME, convA);
+        insertQaRecordFor(normalId, NORMAL_USERNAME,
+                "批量会话A二 " + KEYWORD, "回答A2", QA_NEWER_TIME, convA);
+        insertQaRecordFor(normalId, NORMAL_USERNAME,
+                "批量会话B " + KEYWORD, "回答B", QA_NEWER_TIME, convB);
+        insertQaRecordFor(normalId, NORMAL_USERNAME,
+                "批量删除保留会话 " + KEYWORD, "回答C", QA_OLDER_TIME, convC);
+        insertQaRecordFor(QA_USER_ID, QA_USERNAME,
+                "别人的会话 " + KEYWORD, "回答D", QA_NEWER_TIME, otherConv);
+
+        String token = loginAs(NORMAL_USERNAME, NORMAL_PASSWORD);
+        ObjectNode body = objectMapper.createObjectNode();
+        body.putArray("conversationIds").add(convA).add(convB).add(otherConv);
+        mockMvc.perform(post("/api/chat/history/batch-delete")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").value(3));
+
+        // 剩余未删除的会话只有 convC；别人的会话不受影响
+        mockMvc.perform(get("/api/chat/history")
+                        .header("Authorization", "Bearer " + token)
+                        .param("limit", "50"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].conversationId").value(convC));
+
+        // 管理员仍可看到软删除记录和删除审计
+        String adminToken = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
+        mockMvc.perform(get("/api/qa-records/{id}", firstId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deleted").value(true))
+                .andExpect(jsonPath("$.data.deletedByUsername").value(NORMAL_USERNAME))
+                .andExpect(jsonPath("$.data.deletedAt").value(matchesPattern(TIME_PATTERN)));
+
+        // 空列表返回 400
+        ObjectNode empty = objectMapper.createObjectNode();
+        empty.putArray("conversationIds");
+        mockMvc.perform(post("/api/chat/history/batch-delete")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(empty)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorMsg").value("请选择要删除的历史会话"));
+    }
+
     private long insertQaRecord(String question, String answer, String createdAt) {
         return insertQaRecordFor(QA_USER_ID, QA_USERNAME, question, answer, createdAt);
     }

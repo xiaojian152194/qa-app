@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 vi.mock('../api/records', () => ({
   listMyHistory: vi.fn().mockResolvedValue([]),
   deleteMyConversation: vi.fn().mockResolvedValue(1),
+  deleteMyConversations: vi.fn().mockResolvedValue(2),
 }))
 
 // localStorage shim（node 环境）
@@ -19,7 +20,7 @@ class MemStorage {
 
 import { useChatStore, type DocCitationFixture } from './chat'
 import type { QaRecordItem } from '../api/records'
-import { deleteMyConversation } from '../api/records'
+import { deleteMyConversations } from '../api/records'
 
 const citation: DocCitationFixture = {
   metadata: { file_title: '香料植物.pdf', pageIndex: 3, score: 86 },
@@ -195,7 +196,19 @@ describe('useChatStore', () => {
     const b = s.createSession()
     expect(s.activeSession?.id).toBe(b.id)
     await s.deleteSession(b.id)
-    expect(vi.mocked(deleteMyConversation)).toHaveBeenCalledWith(b.conversationId || b.id)
+    expect(vi.mocked(deleteMyConversations)).toHaveBeenCalledWith([b.conversationId || b.id])
+    expect(s.sessions.map(x => x.id)).toEqual([a.id])
+    expect(s.activeSession?.id).toBe(a.id)
+  })
+
+  it('deleteSessions 批量删除并保留未选中的会话', async () => {
+    const s = useChatStore()
+    const a = s.createSession()
+    const b = s.createSession()
+    const c = s.createSession()
+    await s.deleteSessions([b.id, c.id])
+    const calledIds = [...(vi.mocked(deleteMyConversations).mock.calls[0]?.[0] ?? [])].sort()
+    expect(calledIds).toEqual([b.conversationId || b.id, c.conversationId || c.id].sort())
     expect(s.sessions.map(x => x.id)).toEqual([a.id])
     expect(s.activeSession?.id).toBe(a.id)
   })
