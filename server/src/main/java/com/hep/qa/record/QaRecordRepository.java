@@ -81,6 +81,15 @@ public class QaRecordRepository {
                 limit);
     }
 
+    /** 当前用户已删除会话的 id 列表（用于客户端清理其他设备上的历史缓存） */
+    public List<String> listDeletedConversationIds(long userId) {
+        return jdbcTemplate.queryForList(
+                "SELECT DISTINCT conversation_id FROM qa_record "
+                        + "WHERE user_id = ? AND deleted_flag = 1 AND conversation_id IS NOT NULL",
+                String.class,
+                userId);
+    }
+
     /**
      * 用户删除自己的整个会话：软删除并记录删除人和删除时间。
      *

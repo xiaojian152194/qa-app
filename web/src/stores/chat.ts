@@ -3,7 +3,11 @@ import { computed, ref } from 'vue'
 import { streamCompletion } from '../api/chat'
 import { normalizeCitations } from '../api/citations'
 import { ApiError, StallError } from '../api/errors'
-import { deleteMyConversations, listMyHistory } from '../api/records'
+import {
+  deleteMyConversations,
+  listDeletedConversations,
+  listMyHistory,
+} from '../api/records'
 import type { QaRecordItem } from '../api/records'
 import { DEFAULT_ADVANCED_CONFIG } from '../config'
 import type { DocCitation, SseMessage } from '../api/types'
@@ -173,9 +177,25 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /** 合并服务端历史：本地已有的同一会话不重复导入，手机等新设备可直接看到历史 */
-  function mergeRemoteHistory(records: QaRecordItem[]) {
+  function mergeRemoteHistory(records: QaRecordItem[], deletedIds: string[] = []) {
     const remoteSessions = remoteRecordsToSessions(records)
     let changed = false
+    const deletedSet = new Set(deletedIds)
+    if (deletedSet.size) {
+      const before = sessions.value.length
+      sessions.value = sessions.value.filter(s => {
+        const ids = [s.id, s.conversationId, s.serverSessionId].filter(
+          (id): id is string => !!id,
+        )
+        return !ids.some(id => deletedSet.has(id))
+      })
+      if (sessions.value.length !== before) {
+        changed = true
+        if (!sessions.value.some(s => s.id === activeId.value)) {
+          activeId.value = sessions.value[0]?.id ?? ''
+        }
+      }
+    }
     for (const remote of remoteSessions) {
       const existing = sessions.value.find(
         s =>
@@ -206,8 +226,11 @@ export const useChatStore = defineStore('chat', () => {
   /** 拉取当前用户的服务端问答历史并合并到本地会话 */
   async function syncHistory() {
     try {
-      const records = await listMyHistory(200)
-      mergeRemoteHistory(records)
+      const [records, deletedIds] = await Promise.all([
+        listMyHistory(200),
+        listDeletedConversations(),
+      ])
+      mergeRemoteHistory(records, deletedIds)
     } catch {
       // 历史同步失败不影响当前问答功能
     }

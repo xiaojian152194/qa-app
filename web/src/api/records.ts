@@ -112,6 +112,11 @@ export function listMyHistory(limit = 200): Promise<QaRecordItem[]> {
   return request<QaRecordItem[]>(`/api/chat/history?limit=${limit}`)
 }
 
+/** 当前用户已删除的会话 id（用于跨设备清理本地历史缓存） */
+export function listDeletedConversations(): Promise<string[]> {
+  return request<string[]>('/api/chat/history/deleted')
+}
+
 /** 删除当前用户自己的一个历史会话（软删除，返回删除记录数） */
 export function deleteMyConversation(conversationId: string): Promise<number> {
   return request<number>(`/api/chat/history/${encodeURIComponent(conversationId)}`, { method: 'DELETE' })

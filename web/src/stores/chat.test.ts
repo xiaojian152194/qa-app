@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 vi.mock('../api/records', () => ({
   listMyHistory: vi.fn().mockResolvedValue([]),
+  listDeletedConversations: vi.fn().mockResolvedValue([]),
   deleteMyConversation: vi.fn().mockResolvedValue(1),
   deleteMyConversations: vi.fn().mockResolvedValue(2),
 }))
@@ -314,5 +315,22 @@ describe('useChatStore', () => {
     s.mergeRemoteHistory(records)
     expect(s.sessions).toHaveLength(2)
     expect(s.activeSession).toBeTruthy()
+  })
+
+  it('服务端已软删除的会话会从本地缓存中清理', () => {
+    const s = useChatStore()
+    s.setOwner(1)
+    s.loadFromStorage()
+    const a = s.createSession()
+    const b = s.createSession()
+    // 旧本地会话可能只保存了 serverSessionId，也要能匹配删除 id
+    b.conversationId = undefined
+    b.serverSessionId = 'legacy-session-id'
+
+    s.mergeRemoteHistory([], [a.conversationId || a.id, 'legacy-session-id'])
+    expect(s.sessions).toEqual([])
+    // 再次合并也不会把已删除会话带回（服务端 history 本身不会返回已删除记录）
+    s.mergeRemoteHistory([], [a.conversationId || a.id, 'legacy-session-id'])
+    expect(s.sessions).toEqual([])
   })
 })

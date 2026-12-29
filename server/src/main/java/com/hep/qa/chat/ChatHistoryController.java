@@ -50,6 +50,13 @@ public class ChatHistoryController {
         return ApiResponse.ok(views);
     }
 
+    /** 当前用户已删除的会话 id，用于跨设备清理本地历史缓存 */
+    @GetMapping("/deleted")
+    public ApiResponse<List<String>> deletedConversations() {
+        CurrentUser user = UserContext.require();
+        return ApiResponse.ok(qaRecordRepository.listDeletedConversationIds(user.getId()));
+    }
+
     /**
      * 删除当前用户自己的某个会话（软删除，保留审计信息供管理员查看）。
      *

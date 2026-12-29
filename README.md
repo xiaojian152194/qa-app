@@ -170,6 +170,7 @@ server/
 | --- | --- |
 | `/api/chat/completions` | 校验登录态后代理 SFM 问答接口，SSE 流式透传并落库 |
 | `/api/chat/history` | 当前登录用户自己的问答历史（跨设备同步，普通用户可访问） |
+| `/api/chat/history/deleted` | 当前用户已软删除的会话 id（用于其他设备清理本地历史缓存） |
 | `/api/chat/history/{conversationId}`（DELETE） | 用户删除自己的历史会话（软删除并记录删除人/时间，普通用户可访问） |
 | `/api/chat/history/batch-delete`（POST `{conversationIds}`） | 用户批量删除自己的历史会话（软删除，单次 ≤500 个） |
 | `/api/auth/*`、`/api/users`、`/api/qa-records`、`/api/login-records` | 后端本地接口（JWT + 角色校验） |

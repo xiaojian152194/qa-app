@@ -408,6 +408,12 @@ class RecordControllerTest {
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].conversationId").value(convC));
 
+        // 跨设备清缓存所需的已删除会话 id
+        mockMvc.perform(get("/api/chat/history/deleted")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2));
+
         // 管理员仍可看到软删除记录和删除审计
         String adminToken = loginAs(ADMIN_USERNAME, ADMIN_PASSWORD);
         mockMvc.perform(get("/api/qa-records/{id}", firstId)
