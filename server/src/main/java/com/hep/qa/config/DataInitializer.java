@@ -43,8 +43,21 @@ public class DataInitializer implements CommandLineRunner {
     public void run(String... args) {
         initRoles();
         initAdmin();
+        initUserColumns();
         initQaRecordColumns();
         initIndexes();
+    }
+
+    /** 统一认证接入：补齐用户来源与外部身份字段（幂等） */
+    private void initUserColumns() {
+        ensureColumn("sys_user", "auth_source", "VARCHAR(16) NOT NULL DEFAULT 'local'");
+        ensureColumn("sys_user", "external_id", "VARCHAR(64)");
+        try {
+            jdbcTemplate.update(
+                    "UPDATE sys_user SET auth_source = 'local' WHERE auth_source IS NULL OR auth_source = ''");
+        } catch (Exception ex) {
+            log.warn("初始化 sys_user.auth_source 失败（可忽略，不影响功能）：{}", ex.getMessage());
+        }
     }
 
     /** 为已存在的数据库补齐会话与软删除字段，并回填历史记录的会话 id（幂等） */
@@ -100,6 +113,7 @@ public class DataInitializer implements CommandLineRunner {
         ensureIndex("qa_record", "idx_qa_created", "(created_at, id)");
         ensureIndex("qa_record", "idx_qa_user_created", "(user_id, created_at)");
         ensureIndex("qa_record", "idx_qa_user_conversation", "(user_id, conversation_id)");
+        ensureIndex("sys_user", "idx_user_external_id", "(external_id)");
         ensureIndex("login_record", "idx_login_created", "(login_at)");
         ensureIndex("login_record", "idx_login_user", "(user_id)");
     }

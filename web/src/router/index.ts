@@ -4,6 +4,7 @@ import ChatView from '../views/ChatView.vue'
 import ForcePasswordView from '../views/ForcePasswordView.vue'
 import LoginRecordsView from '../views/LoginRecordsView.vue'
 import LoginView from '../views/LoginView.vue'
+import OAuthCallbackView from '../views/OAuthCallbackView.vue'
 import QaRecordsView from '../views/QaRecordsView.vue'
 import UsersView from '../views/UsersView.vue'
 
@@ -12,8 +13,8 @@ export const router = createRouter({
   routes: [
     { path: '/', redirect: '/chat' },
     { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
+    { path: '/oauth/callback', name: 'oauth-callback', component: OAuthCallbackView },
     { path: '/force-password', name: 'force-password', component: ForcePasswordView },
-    { path: '/change-password', name: 'change-password', component: ForcePasswordView },
     { path: '/chat', name: 'chat', component: ChatView },
     {
       path: '/users',
@@ -38,6 +39,9 @@ export const router = createRouter({
 
 router.beforeEach(async to => {
   const auth = useAuthStore()
+
+  // 统一认证回调页负责加载用户信息，期间不做必须改密/角色判断
+  if (to.path === '/oauth/callback') return true
 
   // 公开页（登录）：已登录直接进问答，未登录放行
   if (to.meta.public) {

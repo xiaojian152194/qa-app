@@ -1,78 +1,19 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { Button, Input } from 'antdv-next'
-import { HttpError } from '../api/http'
-import { useAuthStore } from '../stores/auth'
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import { Button } from 'antdv-next'
 
 const route = useRoute()
-const router = useRouter()
-const auth = useAuthStore()
 
-const username = ref('')
-const password = ref('')
-const error = ref('')
-const submitting = ref(false)
-const composing = ref(false)
-
-/** 登录成功后只接受站内地址，避免 redirect 参数被用作开放重定向 */
-function safeRedirect(target: string): string {
-  if (!target.startsWith('/') || target.startsWith('//')) return '/chat'
-  try {
-    const base = typeof window === 'undefined' ? 'http://localhost' : window.location.origin
-    // 精确比较 pathname，避免 /login-records 这类前缀相同的路由被误判
-    if (new URL(target, base).pathname === '/login') return '/chat'
-    return target
-  } catch {
-    return '/chat'
-  }
-}
-
-function currentRedirect(): string {
-  const raw = route.query.redirect
+const oauthError = computed(() => {
+  const raw = route.query.oauth_error
   return typeof raw === 'string' ? raw : ''
-}
+})
 
-async function submit(): Promise<void> {
-  if (submitting.value) return
-  const name = username.value.trim()
-  const pwd = password.value
-  if (!name) {
-    error.value = '请输入登录名'
-    return
-  }
-  if (!pwd) {
-    error.value = '请输入密码'
-    return
-  }
-
-  error.value = ''
-  submitting.value = true
-  try {
-    await auth.login(name, pwd)
-    if (auth.mustChangePassword) await router.replace('/force-password')
-    else await router.replace(safeRedirect(currentRedirect()))
-  } catch (e) {
-    error.value = e instanceof HttpError ? e.userMessage : '登录失败，请稍后重试'
-  } finally {
-    submitting.value = false
-  }
-}
-
-function onEnter(event: KeyboardEvent): void {
-  if (event.key !== 'Enter') return
-  // 输入法候选词确认时的 Enter 不应触发登录
-  if (event.isComposing || composing.value) return
-  event.preventDefault()
-  void submit()
-}
-
-function onCompositionStart(): void {
-  composing.value = true
-}
-
-function onCompositionEnd(): void {
-  composing.value = false
+function startOAuth(): void {
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  const query = redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''
+  window.location.href = `/api/auth/oauth/authorize${query}`
 }
 </script>
 
@@ -100,46 +41,17 @@ function onCompositionEnd(): void {
       <div class="login-form">
         <h1 class="login-title">欢迎登录</h1>
         <p class="login-subtitle">高教社智能问答平台</p>
-
-        <label class="field">
-          <span class="field-label">登录名</span>
-          <Input
-            v-model:value="username"
-            size="large"
-            placeholder="请输入登录名"
-            :maxlength="64"
-            autocomplete="username"
-            @keydown="onEnter"
-            @compositionstart="onCompositionStart"
-            @compositionend="onCompositionEnd"
-          />
-        </label>
-
-        <label class="field">
-          <span class="field-label">密码</span>
-          <Input.Password
-            v-model:value="password"
-            size="large"
-            placeholder="请输入密码"
-            :maxlength="128"
-            autocomplete="current-password"
-            @keydown="onEnter"
-            @compositionstart="onCompositionStart"
-            @compositionend="onCompositionEnd"
-          />
-        </label>
-
-        <p class="login-error" role="alert">{{ error }}</p>
+        <p class="login-tip">请使用学校统一身份认证账号登录，首次登录将自动创建平台账号。</p>
+        <p v-if="oauthError" class="login-error" role="alert">{{ oauthError }}</p>
 
         <Button
           class="login-submit"
           type="primary"
           size="large"
           block
-          :loading="submitting"
-          @click="submit"
+          @click="startOAuth"
         >
-          登 录
+          统一认证登录
         </Button>
       </div>
     </section>
@@ -284,6 +196,13 @@ function onCompositionEnd(): void {
   font-size: 13px;
   line-height: 20px;
   color: #d4380d;
+}
+
+.login-tip {
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #7c819b;
 }
 
 .login-submit {

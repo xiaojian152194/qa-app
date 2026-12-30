@@ -15,6 +15,7 @@ spring:
   jackson:
     default-property-inclusion: non_null
 app:
+  local-login-enabled: ${APP_LOCAL_LOGIN_ENABLED:false}
   jwt:
     secret: ${APP_JWT_SECRET:change-me-in-production-please-32chars}
     expire-hours: ${APP_JWT_EXPIRE_HOURS:8}
@@ -29,3 +30,16 @@ app:
   chat:
     concurrency: ${APP_CHAT_CONCURRENCY:8}
     read-timeout-seconds: ${APP_CHAT_READ_TIMEOUT_SECONDS:30}
+  oauth:
+    enabled: ${OAUTH_ENABLED:true}
+    app-id: ${OAUTH_APP_ID:2134840977560731650}
+    app-secret: ${OAUTH_APP_SECRET:}
+    authorize-url: ${OAUTH_AUTHORIZE_URL:https://cas.imeic.cn/cas/oauth2.0/authorize}
+    token-url: ${OAUTH_TOKEN_URL:https://cas.imeic.cn/cas/oauth2.0/accessToken}
+    profile-url: ${OAUTH_PROFILE_URL:https://cas.imeic.cn/cas/oauth2.0/profile}
+    callback-url: ${OAUTH_CALLBACK_URL:http://117.73.22.90:8999/api/auth/oauth/callback}
+    frontend-callback-path: ${OAUTH_FRONTEND_CALLBACK_PATH:/oauth/callback}
+    admin-ids: ${OAUTH_ADMIN_IDS:T241801003}
+    token-method: ${OAUTH_TOKEN_METHOD:PUT}
+    connect-timeout-ms: ${OAUTH_CONNECT_TIMEOUT_MS:10000}
+    read-timeout-ms: ${OAUTH_READ_TIMEOUT_MS:20000}

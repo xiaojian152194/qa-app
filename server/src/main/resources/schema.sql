@@ -4,6 +4,8 @@ CREATE TABLE IF NOT EXISTS sys_user (
   display_name VARCHAR(64) NOT NULL,
   password_hash VARCHAR(100) NOT NULL,
   role_code VARCHAR(32) NOT NULL DEFAULT 'user',
+  auth_source VARCHAR(16) NOT NULL DEFAULT 'local',
+  external_id VARCHAR(64) NULL,
   status TINYINT NOT NULL DEFAULT 1,
   must_change_password TINYINT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL,

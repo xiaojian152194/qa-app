@@ -1,6 +1,6 @@
 # 高教社智能问答平台
 
-面向高教社语料库的 RAG 智能问答 Web 应用。经典对话式流式问答，支持 JWT 登录、角色权限与管理员后台。
+面向高教社语料库的 RAG 智能问答 Web 应用。经典对话式流式问答，支持学校统一认证登录、角色权限与管理员后台。
 
 ## 架构
 
@@ -25,7 +25,7 @@ Spring Boot 2.7（Java 8，单进程）
 
 ```bash
 cp .env.example .env
-# 编辑 .env：至少替换 APP_JWT_SECRET（≥32 位随机串），并填写 SFM_* 凭据
+# 编辑 .env：至少替换 APP_JWT_SECRET（≥32 位随机串），填写 OAUTH_APP_SECRET 与 SFM_* 凭据
 docker compose up -d --build
 ```
 
@@ -33,9 +33,10 @@ docker compose up -d --build
 
 - compose 项目名已固定为 `hep-qa`：仓库目录名含中文时，Compose 默认推导出的项目名会为空并报 `project name must not be empty`，显式指定后不受目录名影响。
 - 首次构建会拉取 Node / Maven / JDK 基础镜像并下载依赖，耗时数分钟。
-- 初始管理员：**admin@inspur.com / inspur@inspur.com**，首次登录强制修改密码。
+- 全部用户只能通过学校统一认证（CAS OAuth2.0）登录；首次登录自动创建平台账号。
+- 管理员白名单由 `OAUTH_ADMIN_IDS` 配置，默认 **T241801003** 首次登录即为管理员。
 - `APP_JWT_SECRET` 未设置时 compose 会直接报错退出，避免默认密钥被带上线。
-- 生产环境请在**首次启动前**修改 `.env` 中的 `MYSQL_ROOT_PASSWORD`、`DB_PASSWORD`、`APP_INIT_ADMIN_PASSWORD` 与 `APP_JWT_SECRET`。
+- 生产环境请在**首次启动前**修改 `.env` 中的 `MYSQL_ROOT_PASSWORD`、`DB_PASSWORD`、`APP_JWT_SECRET`、`OAUTH_APP_SECRET`，并确认 `OAUTH_CALLBACK_URL`、`OAUTH_ADMIN_IDS` 正确。
 
 常用运维命令：
 
@@ -100,8 +101,13 @@ java -jar target/qa-server-1.0.0.jar
 | `DB_NAME` | `hep_qa` | 数据库名 |
 | `DB_USER` | `hep_qa` | 数据库用户 |
 | `DB_PASSWORD` | `hep_qa` | 数据库密码 |
-| `APP_INIT_ADMIN_USERNAME` | `admin@inspur.com` | 初始管理员账号（仅用户表为空时创建） |
-| `APP_INIT_ADMIN_PASSWORD` | `inspur@inspur.com` | 初始管理员密码，首次登录强制修改 |
+| `APP_LOCAL_LOGIN_ENABLED` | `false` | 是否允许本地账号密码登录；全部用户统一认证时保持 `false` |
+| `OAUTH_APP_ID` | `2134840977560731650` | 统一认证应用 APP ID |
+| `OAUTH_APP_SECRET` | 无 | 统一认证应用密钥，必须通过环境变量配置 |
+| `OAUTH_CALLBACK_URL` | `http://117.73.22.90:8999/api/auth/oauth/callback` | 统一认证回调地址，需与统一认证平台配置一致 |
+| `OAUTH_ADMIN_IDS` | `T241801003` | 管理员白名单（统一认证学/工号，逗号分隔），白名单账号登录自动成为管理员 |
+| `APP_INIT_ADMIN_USERNAME` | `admin@inspur.com` | 仅初始化数据库管理员记录（本地密码登录已关闭） |
+| `APP_INIT_ADMIN_PASSWORD` | `inspur@inspur.com` | 同上，仅用于初始记录 |
 | `SFM_BASE_URL` | `https://ai-yuliao.hep.com.cn` | SFM 网关地址 |
 | `SFM_APP_KEY` | 空 | SFM API Key（Bearer Token） |
 | `SFM_APP_CODE` | 空 | SFM 应用编码 appCode |
@@ -123,7 +129,9 @@ java -jar target/qa-server-1.0.0.jar
 | 登录记录 | ❌ | ✅ |
 | 用户管理（新增/编辑/禁用/删除/重置密码） | ❌ | ✅ |
 
-- 所有用户首次登录都必须先修改初始密码（未改密时除改密/登出/查自身信息外的接口返回 403）。
+- 全部用户只能通过统一认证登录，本地账号密码登录默认关闭（`APP_LOCAL_LOGIN_ENABLED=false`）。
+- 首次统一认证登录会自动创建本地用户并默认赋予普通用户角色；`OAUTH_ADMIN_IDS` 中的账号登录后自动成为管理员。
+- 已有本地用户按统一认证学/工号或已绑定外部身份匹配，禁用状态继续生效。
 - 登录态保存在**会话 Cookie**（无过期时间）：同一浏览器的多个标签页共享登录态（新标签页免登录），**关闭浏览器后自动失效、需重新登录**；聊天历史按用户单独保存在本地，重新登录后仍可查看自己的历史。
 - 后端每次请求都按数据库中的最新角色与状态校验，禁用、降级即时生效；重置密码后该用户需重新登录，但已签发的旧 token 在有效期内（默认 8 小时）仍可用，如需立即失效请调低 `APP_JWT_EXPIRE_HOURS` 或后续引入 token 版本号。
 
@@ -174,12 +182,15 @@ server/
 | `/api/chat/history/{conversationId}`（DELETE） | 用户删除自己的历史会话（软删除并记录删除人/时间，普通用户可访问） |
 | `/api/chat/history/batch-delete`（POST `{conversationIds}`） | 用户批量删除自己的历史会话（软删除，单次 ≤500 个） |
 | `/api/auth/*`、`/api/users`、`/api/qa-records`、`/api/login-records` | 后端本地接口（JWT + 角色校验） |
+| `/api/auth/oauth/authorize` | 跳转学校统一认证授权（生成 state） |
+| `/api/auth/oauth/callback` | 统一认证回调：code 换 token、拉取用户信息、自动建号并签发 JWT |
 | `/api/health` | 健康检查，返回 `{"success":true,"data":{"status":"UP"}}` |
 
 - 智能问答：`POST /api/chat/completions`，请求体 `{ "messages": [{ "role": "user", "content": "…" }], "stream": true, "advanced_config": { … } }`，多轮会话通过 `x-session-id` 头透传；响应为 SSE（`stream: true`），按 `message.type` 分派：`progress` / `text`（增量 token）/ `text_citations`（全文）/ `doc_citations`（引用）/ `statistics`（统计）
 - 引用结构：真实接口的 `doc_citations` 为 `[{ "query", "documents": [ { metadata, page_content, type } ] }]` 包装结构，标题取 `metadata.file_title`（回退 `metadata.doc_ref.title` / `metadata.name`），页码取 `metadata.doc_ref.pageIndex`，前端已做归一化处理
 - 记录查询：`/api/qa-records`、`/api/login-records` 支持 `user`（账号或姓名模糊匹配）、`keyword`（问答内容）、`success`（登录结果）、`from`/`to`（时间范围）过滤，`page`/`size` 分页
 - 管理员问答记录页为只读，不提供删除入口；用户删除会话采用软删除，记录保留并在管理端展示 `deleted`、`deletedByUsername`、`deletedAt`，管理员可按 `deleted=true/false` 筛选。
+- 统一认证字段映射：`id`/`CODE` → 学/工号（本地登录账号和外部标识），`XM` → 姓名；`ZJHM`、CA 证书等敏感属性不落库；`access_token` 仅用于拉取用户信息后丢弃，系统只签发自己的 JWT。
 
 ## 构建缓存说明
 

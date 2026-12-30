@@ -26,17 +26,17 @@ public class UserRepository {
 
     private static final String SELECT_COLUMNS =
             "id, username, display_name, password_hash, role_code, status, must_change_password, "
-                    + "created_at, updated_at, last_login_at";
+                    + "auth_source, external_id, created_at, updated_at, last_login_at";
 
     /** 列表列集：password_hash 用 NULL 占位，避免把哈希搬到内存，同时兼容行映射 */
     private static final String SELECT_COLUMNS_LITE =
             "id, username, display_name, NULL AS password_hash, role_code, status, must_change_password, "
-                    + "created_at, updated_at, last_login_at";
+                    + "auth_source, external_id, created_at, updated_at, last_login_at";
 
     private static final String INSERT_SQL =
             "INSERT INTO sys_user (username, display_name, password_hash, role_code, status, "
-                    + "must_change_password, created_at, updated_at, last_login_at) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                    + "must_change_password, created_at, updated_at, last_login_at, auth_source, external_id) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -61,6 +61,17 @@ public class UserRepository {
                     "SELECT " + SELECT_COLUMNS + " FROM sys_user WHERE id = ?",
                     ROW_MAPPER,
                     id);
+        } catch (EmptyResultDataAccessException ex) {
+            return null;
+        }
+    }
+
+    public UserEntity findByExternalId(String externalId) {
+        try {
+            return jdbcTemplate.queryForObject(
+                    "SELECT " + SELECT_COLUMNS + " FROM sys_user WHERE external_id = ?",
+                    ROW_MAPPER,
+                    externalId);
         } catch (EmptyResultDataAccessException ex) {
             return null;
         }
@@ -94,6 +105,8 @@ public class UserRepository {
                 } else {
                     ps.setTimestamp(9, Timestamp.valueOf(user.getLastLoginAt()));
                 }
+                ps.setString(10, user.getAuthSource() == null ? "local" : user.getAuthSource());
+                ps.setString(11, user.getExternalId());
                 return ps;
             }
         }, keyHolder);
@@ -123,6 +136,20 @@ public class UserRepository {
     public void updateLastLogin(long id, LocalDateTime time) {
         jdbcTemplate.update("UPDATE sys_user SET last_login_at = ? WHERE id = ?",
                 Timestamp.valueOf(time), id);
+    }
+
+    /** 统一认证登录时刷新姓名、外部标识与角色（必须改密标记统一清理） */
+    public void updateOAuthProfile(long id, String displayName, String externalId,
+                                   String roleCode, boolean mustChange) {
+        jdbcTemplate.update(
+                "UPDATE sys_user SET display_name = ?, external_id = ?, role_code = ?, "
+                        + "must_change_password = ?, updated_at = ? WHERE id = ?",
+                displayName,
+                externalId,
+                roleCode,
+                mustChange ? 1 : 0,
+                Timestamp.valueOf(LocalDateTime.now()),
+                id);
     }
 
     public long countAll() {
@@ -189,6 +216,8 @@ public class UserRepository {
             user.setDisplayName(rs.getString("display_name"));
             user.setPasswordHash(rs.getString("password_hash"));
             user.setRoleCode(rs.getString("role_code"));
+            user.setAuthSource(rs.getString("auth_source"));
+            user.setExternalId(rs.getString("external_id"));
             user.setStatus(rs.getInt("status"));
             user.setMustChangePassword(rs.getInt("must_change_password") != 0);
             user.setCreatedAt(toLocalDateTime(rs.getTimestamp("created_at")));

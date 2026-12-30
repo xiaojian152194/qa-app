@@ -17,6 +17,12 @@ public class UserEntity {
 
     private String roleCode;
 
+    /** 认证来源：local=本地账号，oauth=统一认证 */
+    private String authSource;
+
+    /** 统一认证用户唯一标识（学/工号） */
+    private String externalId;
+
     /** 1 启用 / 0 禁用 */
     private int status;
 
@@ -66,6 +72,22 @@ public class UserEntity {
 
     public void setRoleCode(String roleCode) {
         this.roleCode = roleCode;
+    }
+
+    public String getAuthSource() {
+        return authSource;
+    }
+
+    public void setAuthSource(String authSource) {
+        this.authSource = authSource;
+    }
+
+    public String getExternalId() {
+        return externalId;
+    }
+
+    public void setExternalId(String externalId) {
+        this.externalId = externalId;
     }
 
     public int getStatus() {

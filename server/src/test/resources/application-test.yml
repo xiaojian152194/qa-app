@@ -8,3 +8,6 @@ spring:
     init:
       mode: always
       schema-locations: classpath:schema.sql
+app:
+  # 测试环境保留本地账号密码登录，便于现有集成测试直接登录；生产默认关闭
+  local-login-enabled: true

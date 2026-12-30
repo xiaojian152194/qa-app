@@ -23,7 +23,9 @@ const PATH_BY_KEY: Record<string, string> = {
   users: '/users',
 }
 
-const showChrome = computed(() => auth.isLoggedIn && !route.meta.public)
+const showChrome = computed(
+  () => auth.isLoggedIn && !route.meta.public && route.path !== '/oauth/callback',
+)
 
 const menuItems = computed<NonNullable<MenuProps['items']>>(() => {
   const items: NonNullable<MenuProps['items']> = [{ key: 'chat', label: '智能问答' }]
@@ -49,10 +51,7 @@ const selectedKeys = computed(() => {
 const userName = computed(() => auth.user?.displayName || auth.user?.username || '用户')
 
 const userMenu = computed(() => ({
-  items: [
-    { key: 'change-password', label: '修改密码' },
-    { key: 'logout', label: '退出登录' },
-  ],
+  items: [{ key: 'logout', label: '退出登录' }],
   onClick: onUserMenuClick,
 }))
 
@@ -69,9 +68,6 @@ function onMenuClick(info: MenuInfo): void {
 function onUserMenuClick(info: MenuInfo): void {
   const key = String(info.key)
   if (key === 'logout') void auth.logout()
-  else if (key === 'change-password' && route.path !== '/change-password') {
-    void router.push('/change-password')
-  }
 }
 
 onMounted(() => {
