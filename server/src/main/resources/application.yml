@@ -1,5 +1,11 @@
 server:
   port: ${SERVER_PORT:8999}
+  ssl:
+    enabled: ${SERVER_SSL_ENABLED:false}
+    key-store: ${SERVER_SSL_KEY_STORE:}
+    key-store-password: ${SERVER_SSL_KEY_STORE_PASSWORD:}
+    key-store-type: ${SERVER_SSL_KEY_STORE_TYPE:PKCS12}
+    key-alias: ${SERVER_SSL_KEY_ALIAS:server}
 spring:
   datasource:
     url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:hep_qa}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
@@ -37,7 +43,7 @@ app:
     authorize-url: ${OAUTH_AUTHORIZE_URL:https://cas.imeic.cn/cas/oauth2.0/authorize}
     token-url: ${OAUTH_TOKEN_URL:https://cas.imeic.cn/cas/oauth2.0/accessToken}
     profile-url: ${OAUTH_PROFILE_URL:https://cas.imeic.cn/cas/oauth2.0/profile}
-    callback-url: ${OAUTH_CALLBACK_URL:http://117.73.22.90:8999/api/auth/oauth/callback}
+    callback-url: ${OAUTH_CALLBACK_URL:https://117.73.22.90:8999/api/auth/oauth/callback}
     frontend-callback-path: ${OAUTH_FRONTEND_CALLBACK_PATH:/oauth/callback}
     admin-ids: ${OAUTH_ADMIN_IDS:T241801003}
     token-method: ${OAUTH_TOKEN_METHOD:PUT}

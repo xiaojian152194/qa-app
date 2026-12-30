@@ -29,7 +29,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-打开 <http://localhost:8999> 即可使用。
+打开 <https://localhost:8999> 即可使用（测试环境使用内置自签证书，浏览器会提示证书不受信任，选择继续访问即可）。
 
 - compose 项目名已固定为 `hep-qa`：仓库目录名含中文时，Compose 默认推导出的项目名会为空并报 `project name must not be empty`，显式指定后不受目录名影响。
 - 首次构建会拉取 Node / Maven / JDK 基础镜像并下载依赖，耗时数分钟。
@@ -86,7 +86,7 @@ mvn -DskipTests package
 java -jar target/qa-server-1.0.0.jar
 ```
 
-然后访问 <http://localhost:8999>。
+然后访问 <https://localhost:8999>（使用 `SERVER_SSL_ENABLED=true` 时）；未启用 SSL 的本地开发仍为 HTTP。
 
 ## 环境变量
 
@@ -96,6 +96,10 @@ java -jar target/qa-server-1.0.0.jar
 | --- | --- | --- |
 | `APP_JWT_SECRET` | 无（compose 必填） | JWT 签名密钥，生产环境必须设置为 ≥32 位随机串 |
 | `APP_JWT_EXPIRE_HOURS` | `8` | 登录 token 有效期（小时） |
+| `SERVER_SSL_ENABLED` | Docker compose 为 `true`，应用默认 `false` | 是否启用 HTTPS |
+| `SERVER_SSL_KEY_STORE` | Docker 默认 `/app/server.p12` | PKCS12 证书路径 |
+| `SERVER_SSL_KEY_STORE_PASSWORD` | `changeit` | 证书库密码 |
+| `SERVER_SSL_KEY_ALIAS` | `server` | 证书别名 |
 | `DB_HOST` | `localhost` | MySQL 主机（compose 内为 `mysql`） |
 | `DB_PORT` | `3306` | MySQL 端口 |
 | `DB_NAME` | `hep_qa` | 数据库名 |
@@ -104,7 +108,7 @@ java -jar target/qa-server-1.0.0.jar
 | `APP_LOCAL_LOGIN_ENABLED` | `false` | 是否允许本地账号密码登录；全部用户统一认证时保持 `false` |
 | `OAUTH_APP_ID` | `2134840977560731650` | 统一认证应用 APP ID |
 | `OAUTH_APP_SECRET` | 无 | 统一认证应用密钥，必须通过环境变量配置 |
-| `OAUTH_CALLBACK_URL` | `http://117.73.22.90:8999/api/auth/oauth/callback` | 统一认证回调地址，需与统一认证平台配置一致 |
+| `OAUTH_CALLBACK_URL` | `https://117.73.22.90:8999/api/auth/oauth/callback` | 统一认证回调地址，需与统一认证平台配置一致 |
 | `OAUTH_ADMIN_IDS` | `T241801003` | 管理员白名单（统一认证学/工号，逗号分隔），白名单账号登录自动成为管理员 |
 | `APP_INIT_ADMIN_USERNAME` | `admin@inspur.com` | 仅初始化数据库管理员记录（本地密码登录已关闭） |
 | `APP_INIT_ADMIN_PASSWORD` | `inspur@inspur.com` | 同上，仅用于初始记录 |
@@ -205,7 +209,12 @@ server/
 - 更新前端后重建镜像即可：`docker compose up -d --build`；如直接部署 jar，则先 `pnpm build:server` 再 `mvn -DskipTests package`。
 - `web/dist/`、`server/src/main/resources/static/`、`server/target/`、`.env` 均为构建/本地文件，已被 `.gitignore` 忽略，不要提交。
 - 数据备份请备份 MySQL 数据卷：`docker run --rm -v hep-qa_mysql_data:/data -v <宿主机备份目录>:/backup alpine tar czf /backup/mysql-data.tar.gz -C /data .`；删除卷会清空所有用户与记录。
-- 服务健康检查：`GET http://localhost:8999/api/health`。
+- 服务健康检查：`GET https://localhost:8999/api/health`（HTTPS 部署时使用 `curl -k` 忽略自签证书提示）。
+- **HTTPS 证书**：测试镜像内置自签证书（CN/SAN=`117.73.22.90`，同时含 `localhost`），`docker compose` 默认以 HTTPS 启动。正式部署时把学校提供的证书转换为 PKCS12 并挂载覆盖，例如：
+  ```bash
+  openssl pkcs12 -export -in server.crt -inkey server.key -out server.p12 -name server -passout pass:你的密码
+  ```
+  然后在 `docker-compose.yml` 中挂载证书并设置 `SERVER_SSL_KEY_STORE`、`SERVER_SSL_KEY_STORE_PASSWORD`、`SERVER_SSL_KEY_ALIAS`，同步把 `OAUTH_CALLBACK_URL` 改为正式 HTTPS 域名，并在统一认证平台更新回调地址。
 
 ## 已知限制
 

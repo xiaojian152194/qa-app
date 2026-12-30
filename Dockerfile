@@ -38,10 +38,16 @@ RUN cd /work \
     && jar uf "$JAR" BOOT-INF/classes/static \
     && echo "injected static into $JAR"
 
+# 测试环境默认自签证书（生产环境请用学校正式证书覆盖挂载并修改环境变量）
+RUN keytool -genkeypair -alias server -keyalg RSA -keysize 2048 -validity 3650 \
+    -storetype PKCS12 -keystore /app/server.p12 -storepass changeit -keypass changeit \
+    -dname "CN=117.73.22.90" -ext "SAN=IP:117.73.22.90,DNS:localhost"
+
 # ---- 4. 运行 ----
 FROM eclipse-temurin:8-jre
 WORKDIR /app
 COPY --from=assemble /app/server/target/qa-server-*.jar /app/app.jar
+COPY --from=assemble /app/server.p12 /app/server.p12
 ENV TZ=Asia/Shanghai
 EXPOSE 8999
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
